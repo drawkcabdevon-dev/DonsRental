@@ -20,6 +20,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { LandingPage } from './pages/LandingPage';
 import { useStepTransition } from './hooks/useAnimations';
+import { useRouteHead } from './hooks/useRouteHead';
 import { Check, X, AlertTriangle, MessageSquare, Calendar, Car, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
 
 interface Toast {
@@ -47,6 +48,7 @@ let _toastId = 0;
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  useRouteHead();
   const isLandingPage = location.pathname === '/';
   const [step, setStep] = useState<BookingStep>(1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -315,10 +317,10 @@ function App() {
       return;
     }
 
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    if (returnDate < pickup) {
-      setDateAvailability({ available: false, loading: false, message: 'Return date must be after pickup date' });
+    const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime || '09:00'}:00`);
+    const returnDate = new Date(`${booking.returnDate}T${booking.returnTime || '17:00'}:00`);
+    if (Number.isNaN(pickup.getTime()) || Number.isNaN(returnDate.getTime()) || returnDate <= pickup) {
+      setDateAvailability({ available: false, loading: false, message: 'Return must be after pickup — choose a later return time or date' });
       return;
     }
 
@@ -356,24 +358,25 @@ function App() {
       controller.abort();
       clearTimeout(timeoutId);
     };
-  }, [booking.pickupDate, booking.returnDate, booking.vehicleId]);
+  }, [booking.pickupDate, booking.pickupTime, booking.returnDate, booking.returnTime, booking.vehicleId]);
+
+  // Rental days are counted in 24-hour periods from pickup date+time to
+  // return date+time: same day (return after pickup) = 1 day, exactly
+  // 24 hours = 1 day, 25 hours = 2 days. Returns 0 for an invalid range
+  // (return at or before pickup), which validation blocks.
+  const calculateTotalDays = () => {
+    if (!booking.pickupDate || !booking.returnDate) return 1;
+    const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime || '09:00'}:00`);
+    const returnDate = new Date(`${booking.returnDate}T${booking.returnTime || '17:00'}:00`);
+    const elapsedMs = returnDate.getTime() - pickup.getTime();
+    if (Number.isNaN(elapsedMs) || elapsedMs <= 0) return 0;
+    return Math.max(1, Math.ceil(elapsedMs / (1000 * 60 * 60 * 24)));
+  };
 
   const calculateTotalCost = () => {
     const selectedVehicle = vehicles.find((v) => v.id === booking.vehicleId);
-    if (!booking.pickupDate || !booking.returnDate || !selectedVehicle) return 0;
-
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    const days = Math.ceil((returnDate.getTime() - pickup.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-
-    return days * selectedVehicle.rate;
-  };
-
-  const calculateTotalDays = () => {
-    if (!booking.pickupDate || !booking.returnDate) return 1;
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    return Math.ceil((returnDate.getTime() - pickup.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (!selectedVehicle) return 0;
+    return calculateTotalDays() * selectedVehicle.rate;
   };
 
   const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -390,24 +393,24 @@ function App() {
         setError('Please select both pickup and return dates');
         return;
       }
-      const pickup = new Date(booking.pickupDate);
-      const returnDate = new Date(booking.returnDate);
+      if (!booking.pickupTime || !booking.returnTime) {
+        setError('Please select pickup and return times');
+        return;
+      }
+      const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime}:00`);
+      const returnDate = new Date(`${booking.returnDate}T${booking.returnTime}:00`);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       if (pickup < today) {
         setError('Pickup date cannot be in the past');
         return;
       }
-      if (returnDate < pickup) {
-        setError('Return date must be after pickup date');
+      if (Number.isNaN(pickup.getTime()) || Number.isNaN(returnDate.getTime()) || returnDate <= pickup) {
+        setError('Return must be after pickup — choose a later return time or date');
         return;
       }
       if (!dateAvailability.available) {
         setError('Selected dates are not available — please choose different dates');
-        return;
-      }
-      if (!booking.pickupTime || !booking.returnTime) {
-        setError('Please select pickup and return times');
         return;
       }
     }
@@ -457,6 +460,24 @@ function App() {
     // Step 5 → submit booking
     setLoading(true);
     try {
+      // Final licence gate before any booking is created. Step 3 checks the
+      // same fields; this also covers a customer who navigated back and
+      // cleared them before confirming.
+      const licenseNumber = (booking.licenseNumber || '').trim();
+      const licenseExpiry = (booking.licenseExpiry || '').trim();
+      const expiryDate = licenseExpiry ? new Date(licenseExpiry) : null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (!licenseNumber || !expiryDate || Number.isNaN(expiryDate.getTime())) {
+        setError('A valid driver\'s license is required to confirm your booking');
+        return;
+      }
+      expiryDate.setHours(23, 59, 59, 999);
+      if (expiryDate < today) {
+        setError('Your license appears to be expired');
+        return;
+      }
+
       // Check availability before submitting
       const availability = await api.checkAvailability(
         booking.pickupDate!,
@@ -472,24 +493,36 @@ function App() {
         return;
       }
 
+      // Upload BEFORE creating the booking. A failed upload blocks
+      // confirmation — no "email the photo later" bypass. A licence photo
+      // already saved on the profile needs no re-upload.
+      let licensePhotoUrl = (booking.licensePhotoUrl || '').trim();
+      if (capturedImageData) {
+        try {
+          licensePhotoUrl = await api.uploadPhoto(capturedImageData);
+          setBooking((prev) => ({ ...prev, licensePhotoUrl }));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Photo upload failed';
+          setError(`Your license photo could not be uploaded (${msg}). Your booking was not confirmed — please try again.`);
+          return;
+        }
+      }
+      if (!licensePhotoUrl) {
+        setError('A photo of your driver\'s license is required to confirm your booking');
+        return;
+      }
+
       const bookingData = {
         ...booking,
+        licenseNumber,
+        licenseExpiry,
+        licensePhotoUrl,
         totalDays: calculateTotalDays(),
         totalCost: calculateTotalCost(),
       };
 
       const response = await api.createBooking(bookingData);
       if (response.success && response.bookingRef) {
-        let photoUrl = booking.licensePhotoUrl || '';
-        if (capturedImageData) {
-          try {
-            photoUrl = await api.uploadPhoto(capturedImageData, response.bookingRef);
-            setBooking((prev) => ({ ...prev, licensePhotoUrl: photoUrl }));
-          } catch {
-            // Non-fatal: booking is already created
-            addToast('warning', 'Booking confirmed but license photo upload failed. You can email a photo later.');
-          }
-        }
         setBookingRef(response.bookingRef);
         addToast('success', `Booking confirmed! Reference: ${response.bookingRef}`);
 
@@ -501,11 +534,11 @@ function App() {
               name: booking.customerName || user.name,
               phone: booking.customerPhone,
               address: booking.customerAddress,
-              licenseNumber: booking.licenseNumber,
-              licenseExpiry: booking.licenseExpiry,
+              licenseNumber,
+              licenseExpiry,
               licenseIssuer: booking.licenseIssuer,
               licenseClass: booking.licenseClass,
-              licensePhotoUrl: photoUrl,
+              licensePhotoUrl,
               googleId: user.googleId,
             });
             setProfileSaved(true);
@@ -667,7 +700,8 @@ function App() {
                         <Calendar size={20} /> Pick a date to start
                       </h3>
                       <p className="step-column-desc">
-                        Select a vehicle, then tap any available date to jump straight to booking.
+                        Select a vehicle, then tap your pickup date and return date.
+                        Tap the same date twice for a one-day rental.
                       </p>
                       <AvailabilityCalendar
                         onDateSelect={(date) => {
@@ -677,9 +711,17 @@ function App() {
                           }
                           setError('');
                           handleBookingChange('pickupDate', date);
-                          const ret = new Date(date);
-                          ret.setDate(ret.getDate() + 1);
-                          handleBookingChange('returnDate', ret.toISOString().split('T')[0]);
+                          handleBookingChange('returnDate', date);
+                          setStep(2);
+                        }}
+                        onRangeSelect={(start, end) => {
+                          if (!booking.vehicleId) {
+                            setError('Please select a vehicle');
+                            return;
+                          }
+                          setError('');
+                          handleBookingChange('pickupDate', start);
+                          handleBookingChange('returnDate', end);
                           setStep(2);
                         }}
                         selectedPickup={booking.pickupDate}
@@ -774,9 +816,11 @@ function App() {
                   <AvailabilityCalendar
                     onDateSelect={(date) => {
                       handleBookingChange('pickupDate', date);
-                      const ret = new Date(date);
-                      ret.setDate(ret.getDate() + 1);
-                      handleBookingChange('returnDate', ret.toISOString().split('T')[0]);
+                      handleBookingChange('returnDate', date);
+                    }}
+                    onRangeSelect={(start, end) => {
+                      handleBookingChange('pickupDate', start);
+                      handleBookingChange('returnDate', end);
                     }}
                     selectedPickup={booking.pickupDate}
                     selectedReturn={booking.returnDate}

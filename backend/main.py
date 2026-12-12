@@ -3,10 +3,13 @@ Don's Rental — Cloud Run Backend
 Proxies requests to Vertex AI Agent Engine + license OCR via Gemini.
 """
 
+import calendar
 import json
+import math
 import logging
 import os
 import re
+from html import escape as html_escape
 import base64
 import hmac
 import hashlib
@@ -425,19 +428,33 @@ def _format_date_display(date_val: str) -> str:
         return date_val
 
 
-def _calculate_days(pickup: str, return_date: str) -> int:
-    """Calculate number of days between pickup and return."""
+def _rental_days(pickup: str, return_date: str,
+                 pickup_time: str = '09:00', return_time: str = '17:00') -> Optional[int]:
+    """Rental days in 24-hour periods from pickup date+time to return
+    date+time: same day (return after pickup) = 1, exactly 24 hours = 1,
+    25 hours = 2. Returns None for an invalid range (return at or before
+    pickup, or unparseable dates/times)."""
     try:
-        p = datetime.strptime(pickup[:10], '%Y-%m-%d')
-        r = datetime.strptime(return_date[:10], '%Y-%m-%d')
-        return max(1, (r - p).days + 1)
+        p = datetime.strptime(f"{pickup[:10]} {(pickup_time or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+        r = datetime.strptime(f"{return_date[:10]} {(return_time or '17:00')[:5]}", '%Y-%m-%d %H:%M')
     except Exception:
-        return 1
+        return None
+    elapsed = (r - p).total_seconds()
+    if elapsed <= 0:
+        return None
+    return max(1, math.ceil(elapsed / 86400))
+
+
+def _calculate_days(pickup: str, return_date: str,
+                    pickup_time: str = '09:00', return_time: str = '17:00') -> int:
+    """Rental days for display/email paths; falls back to 1 if invalid.
+    Pricing/validation paths use _rental_days and reject invalid ranges."""
+    return _rental_days(pickup, return_date, pickup_time, return_time) or 1
 
 
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
-    days = _calculate_days(req.pickupDate, req.returnDate)
+    days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
     subject = f"Booking Confirmation — {COMPANY_NAME} (Ref: {ref})"
     html_body = f"""<!DOCTYPE html>
 <html lang="en">
@@ -611,7 +628,7 @@ License: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer
 
 def _send_owner_notification(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send new booking notification email to owner."""
-    days = _calculate_days(req.pickupDate, req.returnDate)
+    days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
     subject = f"New Booking: {req.customerName} — {req.vehicleId or 'Standard Rental Car'} ({ref})"
 
     text_body = f"""New booking received!
@@ -832,7 +849,7 @@ VEHICLES_FALLBACK = [
         "transmission": "automatic",
         "fuelType": "petrol",
         "description": "Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum. Weekend & weekly specials available.",
-        "imageUrl": "/vehicle.png",
+        "imageUrl": "/vehicle.webp",
         "features": ["Air Conditioning", "2-Day Minimum", "Weekend Specials", "Free Drop-off"],
     }
 ]
@@ -927,10 +944,10 @@ def _fetch_bookings_from_sheet() -> list[dict]:
             # Compute totalDays if missing
             if not obj.get('totalDays') and obj.get('pickupDate') and obj.get('returnDate'):
                 try:
-                    pu = _parse_date(obj['pickupDate'])
-                    re = _parse_date(obj['returnDate'])
-                    if pu and re:
-                        obj['totalDays'] = max(1, (re - pu).days + 1)
+                    obj['totalDays'] = _calculate_days(
+                        obj['pickupDate'], obj['returnDate'],
+                        obj.get('pickupTime') or '09:00',
+                        obj.get('returnTime') or '17:00')
                 except Exception:
                     obj['totalDays'] = 0
             bookings.append(obj)
@@ -944,6 +961,42 @@ def _parse_date(d: str) -> Optional[date]:
         return datetime.strptime(d, "%Y-%m-%d").date()
     except (ValueError, TypeError):
         return None
+
+def _parse_license_expiry(value: str) -> Optional[date]:
+    """Parse a licence expiry in the formats collected by the site/agent."""
+    if not value:
+        return None
+    v = str(value).strip()
+    if not v:
+        return None
+
+    parsed = _parse_date(v)
+    if parsed:
+        return parsed
+
+    # Year-only or month-year values are treated as valid through the end
+    # of that period, matching the agent's licence scanner normalisation.
+    m = re.fullmatch(r"(\d{4})", v)
+    if m:
+        try:
+            return date(int(m.group(1)), 12, 31)
+        except ValueError:
+            return None
+    m = re.fullmatch(r"([A-Za-z]+)\s+(\d{4})", v)
+    if m:
+        try:
+            month = datetime.strptime(m.group(1)[:3], "%b").month
+            year = int(m.group(2))
+            return date(year, month, calendar.monthrange(year, month)[1])
+        except (ValueError, TypeError):
+            return None
+
+    for fmt in ("%m/%d/%Y", "%d/%m/%Y", "%m-%d-%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 def _dates_overlap(a1: date, a2: date, b1: date, b2: date) -> bool:
     """Check if date range [a1, a2] overlaps with [b1, b2]."""
@@ -1130,12 +1183,9 @@ def _reconcile_calendar_to_sheet_under_lock() -> dict:
                 svc = _get_sheets()
                 
                 # Calculate days
-                try:
-                    pu = datetime.strptime(parsed['pickupDate'], '%Y-%m-%d').date()
-                    re = datetime.strptime(parsed['returnDate'], '%Y-%m-%d').date()
-                    days = max(1, (re - pu).days + 1)
-                except Exception:
-                    days = 1
+                days = _calculate_days(parsed['pickupDate'], parsed['returnDate'],
+                                       parsed.get('pickupTime') or '09:00',
+                                       parsed.get('returnTime') or '17:00')
                 
                 row = [[
                     ref,
@@ -1238,13 +1288,8 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0) -> bo
         # Compute totalDays
         total_days = 0
         if req.pickupDate and req.returnDate:
-            try:
-                pu = _parse_date(req.pickupDate)
-                re = _parse_date(req.returnDate)
-                if pu and re:
-                    total_days = max(1, (re - pu).days + 1)
-            except Exception:
-                pass
+            total_days = _calculate_days(req.pickupDate, req.returnDate,
+                                         req.pickupTime, req.returnTime)
 
         row = [[
             ref,
@@ -1451,6 +1496,8 @@ async def check_availability(req: CheckAvailabilityRequest):
     return_d = _parse_date(req.returnDate)
     if not pickup or not return_d:
         raise HTTPException(400, "Invalid date format. Use YYYY-MM-DD.")
+    if return_d < pickup:
+        raise HTTPException(400, "Return date must not be before pickup date.")
 
     # Check existing bookings from Sheet
     sheet_bookings = _fetch_bookings_from_sheet()
@@ -1510,8 +1557,26 @@ async def create_booking(req: BookingRequest):
     return_d = _parse_date(req.returnDate)
     if not pickup or not return_d:
         raise HTTPException(400, "Invalid date format. Use YYYY-MM-DD.")
-    if return_d < pickup:
-        raise HTTPException(400, "Return date must be after pickup date.")
+    if _rental_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime) is None:
+        raise HTTPException(400, "Return date and time must be after pickup date and time.")
+
+    # A licence is mandatory on every path into a booking. A licence already
+    # saved on the customer's profile counts as collected, so repeat
+    # customers are not asked to re-upload it. The API is called directly by
+    # clients that never see the website, so this check must live here.
+    license_fields = ("licenseNumber", "licenseExpiry", "licenseIssuer", "licenseClass", "licensePhotoUrl")
+    if any(not (getattr(req, field) or "").strip() for field in license_fields):
+        saved_license = _saved_license_for_email(req.customerEmail)
+        for field in license_fields:
+            if not (getattr(req, field) or "").strip():
+                setattr(req, field, saved_license.get(field, ""))
+    expiry = _parse_license_expiry(req.licenseExpiry)
+    if (not (req.licenseNumber or "").strip()
+            or not (req.licenseExpiry or "").strip()
+            or expiry is None
+            or expiry < date.today()
+            or not (req.licensePhotoUrl or "").strip()):
+        raise HTTPException(400, "A valid driver's licence is required to create a booking.")
 
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicleId must never produce a Confirmed $0 booking. The
@@ -1532,11 +1597,11 @@ async def create_booking(req: BookingRequest):
                     ref_id = b.get("bookingId", "") or b.get("bookingid", "")
                     raise HTTPException(409, f"Vehicle not available for those dates. Conflict with booking {ref_id}.")
 
-    # Calculate cost server-side (never trust client pricing)
-    import datetime as _dt
-    days = (_dt.datetime.combine(return_d, _dt.time()) - _dt.datetime.combine(pickup, _dt.time())).days + 1
-    if days < 1:
-        days = 1
+    # Calculate cost server-side (never trust client pricing).
+    # Days are 24-hour periods from pickup date+time: exactly 24h = 1 day.
+    days = _rental_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
+    if days is None:
+        raise HTTPException(400, "Return date and time must be after pickup date and time.")
     rate = int(vehicle.get("rate", 0))
     if rate <= 0:
         raise HTTPException(400, "Vehicle has no valid rate configured.")
@@ -1558,6 +1623,8 @@ async def create_booking(req: BookingRequest):
         "returnDate": req.returnDate,
         "returnTime": req.returnTime,
         "licenseNumber": req.licenseNumber,
+        "licenseExpiry": req.licenseExpiry,
+        "licensePhotoUrl": req.licensePhotoUrl,
         "totalDays": days,
         "totalCost": total_cost,
         "created": datetime.utcnow().isoformat(),
@@ -1984,6 +2051,31 @@ def _fetch_profiles_from_sheet() -> list[dict]:
         return []
 
 
+def _saved_license_for_email(email: str) -> dict:
+    """Return licence fields saved on a customer's profile (if any).
+
+    A saved profile licence is a collected licence: repeat customers must
+    not have to re-upload a photo or retype their number on every booking.
+    """
+    target = (email or '').strip().lower()
+    if not target:
+        return {}
+    for profile in _fetch_profiles_from_sheet():
+        if (profile.get('email', '') or '').strip().lower() != target:
+            continue
+        return {
+            field: str(profile.get(key, '') or '').strip()
+            for field, key in (
+                ('licenseNumber', 'licensenumber'),
+                ('licenseExpiry', 'licenseexpiry'),
+                ('licenseIssuer', 'licenseissuer'),
+                ('licenseClass', 'licenseclass'),
+                ('licensePhotoUrl', 'licensephotourl'),
+            )
+        }
+    return {}
+
+
 def _parse_cost(raw) -> float:
     """Parse a totalCost value that may be a string with $/commas."""
     if raw is None or raw == '':
@@ -2186,10 +2278,82 @@ INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
 SPA_ROUTES = {"", "book", "admin", "terms", "privacy"}
 
 # Short-lived because these change on deploy/crawl, not per build.
-_REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json"}
+_REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json", "seo-routes.json"}
+
+_SEO_CONFIG_CACHE: dict = {"mtime": None, "data": None}
 
 import mimetypes
 mimetypes.init()
+
+
+def _seo_config() -> dict | None:
+    config_path = os.path.join(FRONTEND_DIR, "seo-routes.json")
+    try:
+        mtime = os.stat(config_path).st_mtime
+    except OSError:
+        return None
+    if _SEO_CONFIG_CACHE["mtime"] != mtime:
+        try:
+            with open(config_path, encoding="utf-8") as config_file:
+                _SEO_CONFIG_CACHE["data"] = json.load(config_file)
+            _SEO_CONFIG_CACHE["mtime"] = mtime
+        except (OSError, ValueError):
+            return None
+    return _SEO_CONFIG_CACHE["data"]
+
+
+def _set_head_meta(source: str, attribute: str, key: str, value: str) -> str:
+    pattern = re.compile(rf'(<meta\s+{attribute}="{re.escape(key)}"\s+content=")[^"]*(")')
+    escaped = html_escape(value, quote=True)
+    updated, count = pattern.subn(lambda match: match.group(1) + escaped + match.group(2), source)
+    if count:
+        return updated
+    tag = f'<meta {attribute}="{key}" content="{escaped}" />'
+    return updated.replace("</head>", f"  {tag}\n</head>", 1)
+
+
+def _html_for_route(full_path: str, source: str) -> tuple[str, dict]:
+    config = _seo_config()
+    if not config:
+        return source, {}
+
+    path = "/" + full_path.strip("/")
+    routes = config.get("routes", {})
+    meta = routes.get(path) or routes.get("/")
+    if not meta:
+        return source, {}
+
+    site_url = str(config.get("siteUrl", "")).rstrip("/")
+    canonical = site_url + path
+    description = str(meta.get("description", ""))
+    title = str(meta.get("title", ""))
+    robots = str(meta.get("robots", config.get("defaultRobots", "index, follow")))
+
+    result = re.sub(r"<title>.*?</title>", f"<title>{html_escape(title)}</title>", source, count=1, flags=re.S)
+    result = _set_head_meta(result, "name", "description", description)
+    result = _set_head_meta(result, "name", "robots", robots)
+    result = _set_head_meta(result, "property", "og:title", title)
+    result = _set_head_meta(result, "property", "og:description", description)
+    result = _set_head_meta(result, "property", "og:url", canonical)
+    result = _set_head_meta(result, "name", "twitter:title", title)
+    result = _set_head_meta(result, "name", "twitter:description", description)
+
+    canonical_pattern = re.compile(r'(<link\s+rel="canonical"\s+href=")[^"]*(")')
+    escaped_canonical = html_escape(canonical, quote=True)
+    result, count = canonical_pattern.subn(
+        lambda match: match.group(1) + escaped_canonical + match.group(2), result, count=1
+    )
+    if not count:
+        result = result.replace(
+            "</head>",
+            f'  <link rel="canonical" href="{escaped_canonical}" />\n</head>',
+            1,
+        )
+
+    headers = {}
+    if "noindex" in robots.lower():
+        headers["X-Robots-Tag"] = "noindex, nofollow"
+    return result, headers
 
 
 def _static_cache_control(rel_path: str) -> str:
@@ -2227,13 +2391,12 @@ if os.path.isdir(FRONTEND_DIR):
                     headers={"Cache-Control": _static_cache_control(rel_path)},
                 )
 
-        # Real SPA route → index.html (client-side router resolves it)
+        # Real SPA route → index.html with route-specific head metadata
         if full_path.strip("/") in SPA_ROUTES and os.path.isfile(INDEX_HTML):
-            return FileResponse(
-                INDEX_HTML,
-                media_type="text/html",
-                headers={"Cache-Control": _static_cache_control("index.html")},
-            )
+            with open(INDEX_HTML, encoding="utf-8") as index_file:
+                html_content, route_headers = _html_for_route(full_path, index_file.read())
+            headers = {"Cache-Control": _static_cache_control("index.html"), **route_headers}
+            return HTMLResponse(content=html_content, headers=headers)
 
         # Everything else is a genuine 404, explicitly non-indexable.
         return Response(

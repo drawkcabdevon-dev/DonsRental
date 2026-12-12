@@ -4,6 +4,7 @@ Don's Rental — Vertex AI Agent (ADK)
 Deploy to Agent Engine via `python deploy.py`.
 """
 
+import math
 import os
 import re
 import json
@@ -117,6 +118,21 @@ def _parse_date(d: str):
 
 def _dates_overlap(a1, a2, b1, b2):
     return a1 <= b2 and b1 <= a2
+
+def _rental_days(pickup_date: str, return_date: str,
+                 pickup_time: str = '09:00', return_time: str = '09:00'):
+    """Rental days in 24-hour periods from pickup date+time to return
+    date+time: same day (return after pickup) = 1, exactly 24 hours = 1,
+    25 hours = 2. Returns None for an invalid range."""
+    try:
+        p = datetime.strptime(f"{pickup_date[:10]} {(pickup_time or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+        r = datetime.strptime(f"{return_date[:10]} {(return_time or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+    except Exception:
+        return None
+    elapsed = (r - p).total_seconds()
+    if elapsed <= 0:
+        return None
+    return max(1, math.ceil(elapsed / 86400))
 
 def _ensure_bookings_sheet(svc):
     """Ensure the configured spreadsheet has an initialized Bookings sheet."""
@@ -300,7 +316,7 @@ def get_vehicles() -> list:
                 'transmission': v.get('transmission', 'automatic'),
                 'description': v.get('description', ''),
                 'features': v.get('features', 'Air Conditioning'),
-                'image_url': v.get('imageurl', v.get('imageUrl', '/vehicle.png')),
+                'image_url': v.get('imageurl', v.get('imageUrl', '/vehicle.webp')),
             })
         return result
     return [
@@ -308,7 +324,7 @@ def get_vehicles() -> list:
          'seats': '5', 'transmission': 'automatic',
          'description': 'Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum.',
          'features': 'Air Conditioning, 2-Day Minimum, Weekend Specials, Free Drop-off',
-         'image_url': '/vehicle.png'},
+         'image_url': '/vehicle.webp'},
     ]
 
 
@@ -328,7 +344,7 @@ def find_available_dates(vehicle_id: str, duration_days: int, start_from: str = 
         Dict with {available_dates: [{pickup, return, total_days, label}], search_from, searched_days}.
     """
     if duration_days < 1:
-        duration_days = 2
+        duration_days = 1
 
     today = date.today()
     search_start = _parse_date(start_from) if start_from else today
@@ -460,6 +476,19 @@ def _normalize_expiry(value) -> str:
     return ''
 
 
+def _license_valid_for_booking(license_number: str, license_expiry: str) -> bool:
+    """True only for a licence number with a parseable, unexpired expiry."""
+    if not (license_number or '').strip():
+        return False
+    expiry = _normalize_expiry(license_expiry)
+    if not expiry:
+        return False
+    try:
+        return datetime.strptime(expiry, '%Y-%m-%d').date() >= date.today()
+    except (ValueError, TypeError):
+        return False
+
+
 def check_availability(vehicle_id: str, pickup_date: str, return_date: str) -> dict:
     """Check if a vehicle is available for the given date range.
 
@@ -477,6 +506,8 @@ def check_availability(vehicle_id: str, pickup_date: str, return_date: str) -> d
     re_d = _parse_date(return_date)
     if not pu or not re_d:
         return {'available': False, 'conflicts': [], 'error': 'Invalid date format. Use YYYY-MM-DD.'}
+    if re_d < pu:
+        return {'available': False, 'conflicts': [], 'error': 'Return date must not be before pickup date.'}
 
     conflicts = []
     lookup_failures = []
@@ -603,18 +634,34 @@ def create_booking(
     Returns:
         Dict with bookingId, success, message.
     """
+    # The agent writes straight to the Sheet and bypasses the booking API,
+    # so the licence rule must be enforced here too — the instruction prompt
+    # alone cannot guarantee the licence was actually collected. Refuse
+    # before any Sheet row, calendar event or email is created.
+    if not _license_valid_for_booking(license_number, license_expiry):
+        return {
+            'booking_id': None,
+            'success': False,
+            'message': "A valid driver's licence is required to create a booking. Please provide a licence number and a valid, unexpired expiry date.",
+        }
+
+    license_number = (license_number or '').strip()
+    license_expiry = _normalize_expiry(license_expiry)
+
     b_id = _bid()
     now = datetime.utcnow().isoformat() + 'Z'
 
     pickup_time = pickup_time or '09:00'
     return_time = return_time or '09:00'
 
-    try:
-        start = datetime.strptime(pickup_date, '%Y-%m-%d')
-        end = datetime.strptime(return_date, '%Y-%m-%d')
-        days = max(1, (end - start).days + 1)
-    except Exception:
-        days = 1
+    days = _rental_days(pickup_date, return_date, pickup_time, return_time)
+    if days is None:
+        return {
+            'booking_id': None,
+            'success': False,
+            'message': 'Return date and time must be after pickup date and time. '
+                       'A one-day rental can return the same day, or the next day at the same pickup time.',
+        }
 
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicle_id must never produce a Confirmed $0 booking.
@@ -866,7 +913,8 @@ BOOKING FLOW — guide the customer step by step:
      If they give a duration, call find_available_dates to show open slots.
   3. Once dates are confirmed, show the vehicle info and total price.
   4. Ask for their name, email, and phone number.
-  5. Ask for their driver's license number and expiry date.
+  5. Ask for their driver's license number and expiry date. Both are mandatory;
+     create_booking refuses a missing or expired licence.
   6. Confirm ALL details before booking — summarize everything.
   7. Call create_booking. If not available, suggest alternatives.
   8. Share the booking reference and confirm an invoice was emailed.
@@ -884,6 +932,7 @@ IMPORTANT RULES:
 - If they ask something unrelated (weather, directions, etc.), briefly answer then redirect.
 - Keep responses short and friendly. Use Bds$ for prices.
 - Never make up details — use your tools to check real data.
+- Never call create_booking without a real licence number and unexpired expiry date.
 - Never ask for pickup/dropoff times — default to 09:00 and only change if they specify.
 - Always use find_available_dates when the user mentions a duration rather than specific dates.
 """

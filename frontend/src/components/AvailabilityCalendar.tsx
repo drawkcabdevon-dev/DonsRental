@@ -44,6 +44,11 @@ export function AvailabilityCalendar({
   const monthLabelRef = useRef<HTMLHeadingElement>(null);
   const touchStartX = useRef(0);
   const dragMoved = useRef(false);
+  // Range tap state: pointerdown fires before click, so remember whether
+  // this tap started a new range (wait for the return tap) or completes a
+  // pending one (second tap — same date again means a one-day rental).
+  const tapStartedRange = useRef(false);
+  const tapCompletesRange = useRef(false);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -174,6 +179,15 @@ export function AvailabilityCalendar({
   const handleDayPointerDown = (day: CalendarDay) => {
     if (!canSelect(day)) return;
     dragMoved.current = false;
+    tapStartedRange.current = false;
+    tapCompletesRange.current = false;
+    if (onRangeSelect && rangeStart && !rangeEnd) {
+      // A pickup date is already pending: this tap picks the return date
+      // (the same date again = one-day rental). Don't overwrite the start.
+      tapCompletesRange.current = true;
+      return;
+    }
+    tapStartedRange.current = Boolean(onRangeSelect);
     setIsDragging(true);
     setRangeStart(toDateStr(day.date));
     setRangeEnd(null);
@@ -193,11 +207,17 @@ export function AvailabilityCalendar({
     if (!isDragging) return;
     setIsDragging(false);
     setHoverDate(null);
-    if (rangeStart && rangeEnd && rangeStart !== rangeEnd) {
+    if (rangeStart && rangeEnd && dragMoved.current) {
+      // Dragged range — including dragging back onto the start date,
+      // which is a one-day rental.
       commitRange(rangeStart, rangeEnd);
+      setRangeStart(null);
+      setRangeEnd(null);
     } else if (rangeStart && !dragMoved.current && !onRangeSelect) {
       onDateSelect(rangeStart);
     }
+    // Plain tap with onRangeSelect: keep rangeStart pending and let the
+    // click handler decide (start waiting vs. complete the range).
   };
 
   const handleClick = (day: CalendarDay) => {
@@ -205,17 +225,22 @@ export function AvailabilityCalendar({
 
     if (onRangeSelect) {
       const dateStr = toDateStr(day.date);
-      if (!rangeStart || (rangeStart && rangeEnd)) {
-        // Start a new range
-        setRangeStart(dateStr);
-        setRangeEnd(null);
-      } else if (rangeStart === dateStr) {
-        // Same date again — single-day range
-        commitRange(dateStr, dateStr);
+      if (tapCompletesRange.current && rangeStart) {
+        // Second tap completes the range; same date again = one day.
+        tapCompletesRange.current = false;
+        commitRange(rangeStart, dateStr);
         setRangeStart(null);
         setRangeEnd(null);
+      } else if (tapStartedRange.current) {
+        // First tap only sets the pickup date (done on pointerdown);
+        // wait for the return-date tap.
+        tapStartedRange.current = false;
+      } else if (!rangeStart || rangeEnd) {
+        // Keyboard activation (no pointerdown): start a new range.
+        setRangeStart(dateStr);
+        setRangeEnd(null);
       } else {
-        // Complete the range
+        // Keyboard activation completing a pending range.
         commitRange(rangeStart, dateStr);
         setRangeStart(null);
         setRangeEnd(null);
@@ -233,7 +258,7 @@ export function AvailabilityCalendar({
 
   // Effective range: props (pre-filled) or internal selection
   const effStart = rangeStart || selectedPickup || '';
-  const effEnd = rangeEnd || selectedReturn || '';
+  const effEnd = rangeStart ? rangeEnd || '' : selectedReturn || '';
   const previewEnd = isDragging ? rangeEnd : hoverDate && effStart && !effEnd ? hoverDate : null;
   const previewEndEff = previewEnd || effEnd;
 
@@ -338,7 +363,7 @@ export function AvailabilityCalendar({
               {effStart && effEnd ? (
                 <>Selected: {effStart} → {effEnd}</>
               ) : (
-                <>Pick return date — or drag</>
+                <>Pick return date — tap same date for 1 day, or drag</>
               )}
             </span>
           )}
@@ -415,7 +440,7 @@ export function AvailabilityCalendar({
           </span>
         )}
         {onRangeSelect && !hasSelection && (
-          <span className="calendar-legend-item calendar-legend-hint">Click + drag to select range</span>
+          <span className="calendar-legend-item calendar-legend-hint">Tap pickup + return dates (same date = 1 day), or drag</span>
         )}
         {hasSelection && (
           <button className="calendar-clear-btn" onClick={clearSelection}>

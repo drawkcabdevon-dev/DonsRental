@@ -198,8 +198,8 @@ export function PricingBreakdown({
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.3, delay: 0.2 }}
           >
-            <span className="font-semibold">Days:</span>
-            <span className="font-bold">{totalDays}</span>
+            <span className="font-semibold">Rental days:</span>
+            <span className="font-bold">{totalDays} day{totalDays === 1 ? '' : 's'}</span>
           </motion.div>
           <motion.div 
             className="flex justify-between text-base"
@@ -223,6 +223,12 @@ export function PricingBreakdown({
         <span className="font-extrabold text-uppercase">Total:</span>
         <span className="font-extrabold text-bau-yellow-accessible text-2xl" aria-label={`Total ${totalCost} Barbados dollars`}>Bds${totalCost}</span>
       </motion.div>
+      <p className="text-sm text-bau-gray mt-md">
+        {totalDays} day{totalDays === 1 ? '' : 's'} × Bds${dailyRate}/day = Bds${totalCost}.{' '}
+        Rental days are counted in 24-hour periods from your pickup time:
+        a same-day return is 1 day, exactly 24 hours is 1 day, and going
+        past 24 hours starts another rental day.
+      </p>
     </Card>
     </motion.div>
   );

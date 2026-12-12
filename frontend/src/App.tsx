@@ -58,6 +58,11 @@ function App() {
   const [capturedImageData, setCapturedImageData] = useState<string | null>(null);
   const [capturedPhotoPreview, setCapturedPhotoPreview] = useState<string | null>(null);
   const [scanningLicense, setScanningLicense] = useState(false);
+  const [licenseScan, setLicenseScan] = useState<{
+    status: 'idle' | 'scanning' | 'success' | 'partial' | 'failed';
+    message: string;
+    extractedCount: number;
+  }>({ status: 'idle', message: '', extractedCount: 0 });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [dateAvailability, setDateAvailability] = useState<{ available: boolean; loading: boolean; message: string }>({ available: true, loading: false, message: '' });
@@ -110,46 +115,77 @@ function App() {
     setCapturedImageData(imageData);
     setCapturedPhotoPreview(imageData);
     setScanningLicense(true);
+    setLicenseScan({ status: 'scanning', message: 'Saving your licence photo and reading the details...', extractedCount: 0 });
 
     try {
       const extracted = await api.scanLicense(imageData);
-      if (extracted.licensePhotoUrl) {
+      const photoSaved = Boolean(extracted.licensePhotoUrl);
+      if (photoSaved) {
         // The scan endpoint has already saved this exact photo to the
         // licence bucket, so confirmation must not upload it again.
         setCapturedImageData(null);
       }
 
-      // Only auto-fill fields that exist on a driver's license
-      // (name, address, license number, expiry, issuer, class)
-      const hasLicenseData =
-        extracted.customerName ||
-        extracted.customerAddress ||
-        extracted.licenseNumber ||
-        extracted.licenseExpiry ||
-        extracted.licenseIssuer ||
-        extracted.licenseClass;
+      // Count what OCR actually returned so the messaging can match
+      // reality: full, partial, or nothing read.
+      const extractedValues = [
+        extracted.customerName,
+        extracted.customerAddress,
+        extracted.licenseNumber,
+        extracted.licenseExpiry,
+        extracted.licenseIssuer,
+        extracted.licenseClass,
+      ];
+      const extractedCount = extractedValues.filter((v) => typeof v === 'string' && v.trim()).length;
 
-      if (hasLicenseData) {
-        setBooking((prev) => ({
-          ...prev,
-          customerName: extracted.customerName || prev.customerName,
-          customerAddress: extracted.customerAddress || prev.customerAddress,
-          licenseNumber: extracted.licenseNumber || prev.licenseNumber,
-          licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
-          licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
-          licenseClass: extracted.licenseClass || prev.licenseClass,
-          licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
-        }));
-        addToast('success', 'License scanned — details auto-filled');
+      setBooking((prev) => ({
+        ...prev,
+        customerName: extracted.customerName || prev.customerName,
+        customerAddress: extracted.customerAddress || prev.customerAddress,
+        licenseNumber: extracted.licenseNumber || prev.licenseNumber,
+        licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
+        licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
+        licenseClass: extracted.licenseClass || prev.licenseClass,
+        licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
+      }));
+
+      if (extractedCount === extractedValues.length && !extracted.ocrError) {
+        setLicenseScan({
+          status: 'success',
+          message: photoSaved
+            ? 'Licence photo saved and details read from it. Please check them below.'
+            : 'Details read from your licence. Please check them below.',
+          extractedCount,
+        });
+        addToast('success', 'Licence scanned — please check the details');
+      } else if (extractedCount > 0) {
+        setLicenseScan({
+          status: 'partial',
+          message: photoSaved
+            ? 'Licence photo saved. We could only read some details — please check them and fill in anything missing.'
+            : 'We could only read some details — please check them and fill in anything missing.',
+          extractedCount,
+        });
+        addToast('warning', 'Only some licence details could be read — please check and complete them');
       } else {
-        setBooking((prev) => ({
-          ...prev,
-          licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
-        }));
-        addToast('warning', 'Could not extract details from license — please enter manually');
+        setLicenseScan({
+          status: 'failed',
+          message: photoSaved
+            ? 'Licence photo saved, but we could not read the details from it. Please enter them manually below.'
+            : 'We could not read the details from that photo. Please enter them manually below.',
+          extractedCount,
+        });
+        addToast('warning', 'Could not read licence details — please enter them manually');
       }
     } catch {
-      addToast('error', 'License scan failed — please enter details manually');
+      // Scan request failed outright (including photo storage): the
+      // captured photo is kept and uploaded at confirmation instead.
+      setLicenseScan({
+        status: 'failed',
+        message: 'The licence scan did not go through, so no details were read. Please enter them manually below; your photo will be uploaded when you confirm.',
+        extractedCount: 0,
+      });
+      addToast('error', 'Licence scan failed — please enter details manually');
     } finally {
       setScanningLicense(false);
     }
@@ -337,10 +373,10 @@ function App() {
     }
 
     const controller = new AbortController();
+    setDateAvailability((prev) => ({ ...prev, loading: true, message: '' }));
     const timeoutId = setTimeout(async () => {
-      setDateAvailability((prev) => ({ ...prev, loading: true }));
       try {
-        const result = await api.checkAvailability(booking.pickupDate!, booking.returnDate!, booking.vehicleId || 'v1');
+        const result = await api.checkAvailability(booking.pickupDate!, booking.returnDate!, booking.vehicleId || 'v1', controller.signal);
         if (!controller.signal.aborted) {
           if (result.available) {
             setDateAvailability({ available: true, loading: false, message: 'Dates are available' });
@@ -872,17 +908,29 @@ function App() {
         {/* Step 3: License Verification */}
         {step === 3 && !bookingRef && (
           <div ref={step3Ref} className="step-container">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Driver's License</h2>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Driver's Licence</h2>
             <p className="section-desc">
-              Upload or take a photo of your license and we'll auto-fill your details. You can review and confirm on the final step.
+              Upload or take a photo of your licence. We save the photo first,
+              then try to read the details from it — you can check and correct
+              everything before confirming.
             </p>
-            {scanningLicense && (
+            {scanningLicense ? (
               <div style={{ marginBottom: 'var(--space-4)' }} role="status" aria-live="polite">
-                <Spinner message="Scanning license..." size="sm" />
+                <Spinner message="Saving licence photo and reading details..." size="sm" />
               </div>
-            )}
+            ) : licenseScan.message ? (
+              <div style={{ marginBottom: 'var(--space-4)' }}>
+                <Alert
+                  type={licenseScan.status === 'success' ? 'success' : licenseScan.status === 'partial' ? 'warning' : 'error'}
+                  title={licenseScan.status === 'success' ? 'Licence read' : licenseScan.status === 'partial' ? 'Some details read' : 'Enter details manually'}
+                >
+                  {licenseScan.message}
+                </Alert>
+              </div>
+            ) : null}
             <div className="step-form-fields" style={{ maxWidth: '600px' }}>
               <LicenseVerificationForm
+                scanStatus={licenseScan.status}
                 data={{
                   licenseNumber: booking.licenseNumber || '',
                   licenseExpiry: booking.licenseExpiry || '',
@@ -917,7 +965,13 @@ function App() {
           <div ref={step4Ref} className="step-container">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Your Information</h2>
             <p className="section-desc">
-              Fields were auto-filled from your license scan. Review and correct if needed.
+              {licenseScan.status === 'success'
+                ? 'Your details were read from your licence scan. Please review and correct anything that is wrong.'
+                : licenseScan.status === 'partial'
+                  ? 'Only some details could be read from your licence. Please complete anything missing and correct anything that is wrong.'
+                  : licenseScan.status === 'failed'
+                    ? 'No details could be read from your licence scan, so please enter your information below.'
+                    : 'Please enter your information below.'}
             </p>
             <div className="step-form-fields" style={{ maxWidth: '600px' }}>
               <PersonalInfoForm
@@ -998,7 +1052,7 @@ function App() {
             {user && !profileSaved && (
               <div className="profile-prompt profile-prompt-save">
                 <h3>Save your info for next time?</h3>
-                <p>We'll save your name, phone, and license details from this booking so you don't have to type them again.</p>
+                <p>We'll save your name, phone, and licence details from this booking so you don't have to type them again.</p>
                 <Button variant="primary" onClick={handleSaveProfile} style={{ marginRight: 'var(--space-3)' }}>
                   Save My Info
                 </Button>

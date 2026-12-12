@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useGSAP } from '@gsap/react';
 import { gsap } from 'gsap';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { api } from '../services/api';
 
 interface CalendarDay {
   date: Date;
@@ -22,7 +23,8 @@ interface AvailabilityCalendarProps {
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function toDateStr(d: Date): string {
-  return d.toISOString().split('T')[0];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function AvailabilityCalendar({
@@ -34,6 +36,7 @@ export function AvailabilityCalendar({
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [bookedDates, setBookedDates] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
   const [slideDirection, setSlideDirection] = useState<'left' | 'right' | null>(null);
   const [rangeStart, setRangeStart] = useState<string | null>(null);
   const [rangeEnd, setRangeEnd] = useState<string | null>(null);
@@ -53,37 +56,45 @@ export function AvailabilityCalendar({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Fetch availability for current month
+  // Fetch availability for current month. Each request is aborted when
+  // the month changes and hard-times-out in the API layer, so loading
+  // always resolves and a stale month response can never overwrite the
+  // month now on screen.
   useEffect(() => {
+    const controller = new AbortController();
     const fetchAvailability = async () => {
       setLoading(true);
+      setAvailabilityError('');
       try {
         const year = currentMonth.getFullYear();
         const month = currentMonth.getMonth();
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
 
-        const response = await fetch('/api/check-availability-batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            startDate: firstDay.toISOString().split('T')[0],
-            endDate: lastDay.toISOString().split('T')[0],
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
+        const data = await api.checkAvailabilityBatch(
+          toDateStr(firstDay),
+          toDateStr(lastDay),
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
           setBookedDates(new Set(data.bookedDates || []));
         }
       } catch {
-        // Silently fail — calendar still works
+        if (!controller.signal.aborted) {
+          // Calendar still works; say plainly that booked dates may be
+          // missing instead of leaving a spinner running.
+          setBookedDates(new Set());
+          setAvailabilityError('Could not load booked dates — availability will be confirmed when you choose your dates.');
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchAvailability();
+    return () => controller.abort();
   }, [currentMonth]);
 
   // GSAP month transition
@@ -449,9 +460,11 @@ export function AvailabilityCalendar({
         )}
       </div>
 
-      {loading && (
-        <div className="calendar-loading">Checking availability...</div>
-      )}
+      {loading ? (
+        <div className="calendar-loading" role="status" aria-live="polite">Checking availability...</div>
+      ) : availabilityError ? (
+        <div className="calendar-loading" role="status" aria-live="polite">{availabilityError}</div>
+      ) : null}
     </div>
   );
 }

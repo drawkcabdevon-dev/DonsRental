@@ -1,6 +1,34 @@
 import type { Vehicle, BookingData, ApiResponse, DashboardData } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+
+export interface ScanLicenseResult extends Partial<BookingData> {
+  ocrError?: string;
+  licensePhotoBucket?: string;
+  licensePhotoPath?: string;
+}
+
+const AVAILABILITY_TIMEOUT_MS = 10000;
+
+// Fetch with a hard timeout so an availability check can never leave the
+// UI stuck on "Checking availability...". An optional caller signal lets
+// a newer selection cancel a stale in-flight request.
+async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs = AVAILABILITY_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const callerSignal = init.signal;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+}
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
 export const api = {
@@ -52,11 +80,12 @@ export const api = {
   },
 
   // Check availability
-  async checkAvailability(pickupDate: string, returnDate: string, vehicleId: string = 'v1'): Promise<{ available: boolean; conflicts: any[] }> {
-    const response = await fetch(`${API_BASE}/check-availability`, {
+  async checkAvailability(pickupDate: string, returnDate: string, vehicleId: string = 'v1', signal?: AbortSignal): Promise<{ available: boolean; conflicts: any[] }> {
+    const response = await fetchWithTimeout(`${API_BASE}/check-availability`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pickupDate, returnDate, vehicleId }),
+      signal,
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Availability check failed' }));
@@ -65,8 +94,25 @@ export const api = {
     return await response.json();
   },
 
-  // Scan and verify license
-  async scanLicense(imageData: string): Promise<Partial<BookingData>> {
+  // Booked dates for a calendar month. Goes through API_BASE (not a
+  // root-relative /api path) so the GitHub Pages preview reaches the
+  // live API instead of github.io.
+  async checkAvailabilityBatch(startDate: string, endDate: string, signal?: AbortSignal): Promise<{ bookedDates: string[] }> {
+    const response = await fetchWithTimeout(`${API_BASE}/check-availability-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startDate, endDate }),
+      signal,
+    });
+    if (!response.ok) throw new Error('Availability check failed');
+    const data = await response.json();
+    return { bookedDates: Array.isArray(data.bookedDates) ? data.bookedDates : [] };
+  },
+
+  // Scan and verify licence. The endpoint saves the photo to the licence
+  // bucket before OCR; ocrError is present when storage succeeded but
+  // OCR did not, and licensePhotoUrl is returned either way on success.
+  async scanLicense(imageData: string): Promise<ScanLicenseResult> {
     const response = await fetch(`${API_BASE}/scan-license`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -74,7 +120,7 @@ export const api = {
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'License scan failed' }));
-      throw new Error(error.detail || 'License scan failed');
+      throw new Error(error.detail || 'Licence scan failed');
     }
     return await response.json();
   },

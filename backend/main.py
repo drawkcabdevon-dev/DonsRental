@@ -338,8 +338,8 @@ def _add_to_calendar(req: BookingRequest, ref: str):
         logger.warning("Calendar event failed: %s", e)
         return None
 
-def _upload_to_gcs(image_base64: str, booking_ref: str = "") -> str:
-    """Upload a base64-encoded image to GCS and return its blob path (private object key)."""
+def _upload_license_photo_to_gcs(image_base64: str, booking_ref: str = "") -> dict:
+    """Upload a licence photo to GCS and return its signed URL and object path."""
     # Parse data URL and extract base64 data
     content_type = "image/jpeg"
     if "," in image_base64:
@@ -371,10 +371,19 @@ def _upload_to_gcs(image_base64: str, booking_ref: str = "") -> str:
         # Return a signed URL (7 days) so the link in Sheets is viewable
         url = blob.generate_signed_url(expiration=timedelta(days=7), method="GET")
         logger.info("Photo uploaded to GCS: %s", blob_name)
-        return url
+        return {
+            "licensePhotoUrl": url,
+            "licensePhotoBucket": GCS_BUCKET,
+            "licensePhotoPath": blob_name,
+        }
     except Exception as e:
         logger.error("GCS upload failed: %s", e)
         raise
+
+
+def _upload_to_gcs(image_base64: str, booking_ref: str = "") -> str:
+    """Upload a licence photo to GCS and return its signed URL."""
+    return _upload_license_photo_to_gcs(image_base64, booking_ref)["licensePhotoUrl"]
 
 # ── Gmail API Email Helpers ────────────────────────────
 
@@ -1949,10 +1958,12 @@ async def save_profile_from_booking(req: ProfileRequest):
 
 @app.post("/api/scan-license")
 async def scan_license(req: ScanLicenseRequest):
-    """Extract Barbados driver's license fields from an image using Gemini."""
-    if not GEMINI_API_KEY:
-        raise HTTPException(503, "GEMINI_API_KEY not configured")
+    """Save a licence photo to GCS, then extract its fields using Gemini.
 
+    The photo is stored before OCR is attempted. If OCR then fails, the
+    saved bucket URL is still returned so the customer can enter the
+    licence details manually without losing the uploaded photo.
+    """
     image_data = req.image
     # Strip data URL prefix if present (e.g. "data:image/jpeg;base64,...")
     if "," in image_data:
@@ -1971,6 +1982,23 @@ async def scan_license(req: ScanLicenseRequest):
 
     if len(image_bytes) > MAX_SCAN_IMAGE:
         raise HTTPException(400, f"Image too large ({len(image_bytes)} bytes). Max {MAX_SCAN_IMAGE} bytes.")
+
+    # Storage is part of scanning, not a later confirmation-only step.
+    # If this fails, surface the error instead of returning OCR fields
+    # that imply the licence photo was saved when it was not.
+    try:
+        loop = asyncio.get_event_loop()
+        saved_photo = await loop.run_in_executor(
+            _executor, _upload_license_photo_to_gcs, req.image, ""
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.error("Licence photo storage failed during scan: %s", e)
+        raise HTTPException(502, "Licence photo could not be saved to storage. Please try again.")
+
+    if not GEMINI_API_KEY:
+        return {**saved_photo, "ocrError": "Licence OCR is not configured"}
 
     prompt = """Extract the following fields from this Barbados driver's license image.
 Return ONLY valid JSON (no markdown, no backticks) with these exact keys:
@@ -1997,7 +2025,7 @@ If a field is not visible, set it to null."""
             resp = await client.post(url, json=body)
             if resp.status_code != 200:
                 logger.error("Gemini API error: %s - %s", resp.status_code, resp.text[:300])
-                raise HTTPException(502, f"Vision API error ({resp.status_code})")
+                return {**saved_photo, "ocrError": f"Vision API error ({resp.status_code})"}
 
             result = resp.json()
             text = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
@@ -2007,15 +2035,15 @@ If a field is not visible, set it to null."""
             text = re.sub(r'\s*```$', '', text)
 
             parsed = json.loads(text)
+            if not isinstance(parsed, dict):
+                raise ValueError("Vision API response was not a JSON object")
             logger.info("License scan result: name=%s license=%s", parsed.get("customerName"), parsed.get("licenseNumber"))
-            return parsed
-    except json.JSONDecodeError:
-        raise HTTPException(502, "Could not parse vision API response as JSON")
-    except HTTPException:
-        raise
+            return {**parsed, **saved_photo}
+    except (json.JSONDecodeError, ValueError):
+        return {**saved_photo, "ocrError": "Could not parse vision API response as JSON"}
     except Exception as e:
-        logger.error("License scan failed: %s", e)
-        raise HTTPException(500, f"License scan failed: {e}")
+        logger.error("License scan OCR failed after photo storage: %s", e)
+        return {**saved_photo, "ocrError": "Licence OCR failed; photo was saved"}
 
 @app.post("/api/upload-photo")
 async def upload_photo(req: PhotoUploadRequest):

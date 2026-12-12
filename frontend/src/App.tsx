@@ -113,6 +113,11 @@ function App() {
 
     try {
       const extracted = await api.scanLicense(imageData);
+      if (extracted.licensePhotoUrl) {
+        // The scan endpoint has already saved this exact photo to the
+        // licence bucket, so confirmation must not upload it again.
+        setCapturedImageData(null);
+      }
 
       // Only auto-fill fields that exist on a driver's license
       // (name, address, license number, expiry, issuer, class)
@@ -133,13 +138,13 @@ function App() {
           licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
           licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
           licenseClass: extracted.licenseClass || prev.licenseClass,
-          licensePhotoUrl: imageData || prev.licensePhotoUrl,
+          licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
         }));
         addToast('success', 'License scanned — details auto-filled');
       } else {
         setBooking((prev) => ({
           ...prev,
-          licensePhotoUrl: imageData || prev.licensePhotoUrl,
+          licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
         }));
         addToast('warning', 'Could not extract details from license — please enter manually');
       }
@@ -497,9 +502,11 @@ function App() {
       // confirmation — no "email the photo later" bypass. A licence photo
       // already saved on the profile needs no re-upload.
       let licensePhotoUrl = (booking.licensePhotoUrl || '').trim();
-      if (capturedImageData) {
+      const unsavedPhotoData = capturedImageData
+        || (licensePhotoUrl.startsWith('data:') ? licensePhotoUrl : null);
+      if (unsavedPhotoData) {
         try {
-          licensePhotoUrl = await api.uploadPhoto(capturedImageData);
+          licensePhotoUrl = await api.uploadPhoto(unsavedPhotoData);
           setBooking((prev) => ({ ...prev, licensePhotoUrl }));
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Photo upload failed';

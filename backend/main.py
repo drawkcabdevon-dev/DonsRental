@@ -1578,6 +1578,24 @@ async def create_booking(req: BookingRequest):
             or not (req.licensePhotoUrl or "").strip()):
         raise HTTPException(400, "A valid driver's licence is required to create a booking.")
 
+    # A licence is mandatory on every path into a booking. A licence already
+    # saved on the customer's profile counts as collected, so repeat
+    # customers are not asked to re-upload it. The API is called directly by
+    # clients that never see the website, so this check must live here.
+    license_fields = ("licenseNumber", "licenseExpiry", "licenseIssuer", "licenseClass", "licensePhotoUrl")
+    if any(not (getattr(req, field) or "").strip() for field in license_fields):
+        saved_license = _saved_license_for_email(req.customerEmail)
+        for field in license_fields:
+            if not (getattr(req, field) or "").strip():
+                setattr(req, field, saved_license.get(field, ""))
+    expiry = _parse_license_expiry(req.licenseExpiry)
+    if (not (req.licenseNumber or "").strip()
+            or not (req.licenseExpiry or "").strip()
+            or expiry is None
+            or expiry < date.today()
+            or not (req.licensePhotoUrl or "").strip()):
+        raise HTTPException(400, "A valid driver's licence is required to create a booking.")
+
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicleId must never produce a Confirmed $0 booking. The
     # Nov 21 frontend fix only gated the web form; the API accepted

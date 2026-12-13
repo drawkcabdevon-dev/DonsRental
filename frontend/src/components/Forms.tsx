@@ -53,6 +53,7 @@ export function PersonalInfoForm({ data, onChange, errors = {} }: PersonalInfoFo
 }
 
 interface LicenseVerificationFormProps {
+  scanStatus?: 'idle' | 'scanning' | 'success' | 'partial' | 'failed';
   data: {
     licenseNumber: string;
     licenseExpiry: string;
@@ -66,6 +67,7 @@ interface LicenseVerificationFormProps {
 }
 
 export function LicenseVerificationForm({
+  scanStatus = 'idle',
   data,
   onChange,
   errors = {},
@@ -74,9 +76,9 @@ export function LicenseVerificationForm({
   return (
     <div className="space-y-lg">
       <div className="border-4 border-dashed border-bau-black rounded-lg p-2xl text-center">
-        <p className="text-lg font-bold text-uppercase mb-lg"><Camera size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> License Photo Capture</p>
+        <p className="text-lg font-bold text-uppercase mb-lg"><Camera size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Licence Photo</p>
         <p className="text-sm text-bau-gray mb-lg">
-          Upload or take a photo of your driver's license for automatic scanning.
+          Upload or take a photo of your driver's licence. We save the photo, then try to read the details from it.
         </p>
         
         <div className="flex gap-md flex-wrap justify-center">
@@ -233,7 +235,7 @@ export function LicenseVerificationForm({
         
         {data.photoUrl && (
           <div className="mt-lg">
-            <img src={data.photoUrl} alt="Uploaded driver's license photo" className="max-h-48 rounded-lg mx-auto border-2 border-bau-yellow" />
+            <img src={data.photoUrl} alt="Uploaded driver's licence photo" className="max-h-48 rounded-lg mx-auto border-2 border-bau-yellow" />
           </div>
         )}
       </div>
@@ -241,11 +243,17 @@ export function LicenseVerificationForm({
       <hr className="divider-dashed" />
 
       <p className="text-sm font-semibold text-uppercase text-bau-gray">
-        Review the details extracted from your license
+        {scanStatus === 'success'
+          ? 'Review the details read from your licence'
+          : scanStatus === 'partial'
+            ? 'Check the details we could read — fill in anything missing'
+            : scanStatus === 'failed'
+              ? 'Enter your licence details manually'
+              : 'Your licence details'}
       </p>
 
       <Input
-        label="License Number *"
+        label="Licence Number *"
         placeholder="e.g., ABC123456"
         value={data.licenseNumber}
         onChange={(e) => onChange('licenseNumber', e.target.value)}
@@ -254,7 +262,7 @@ export function LicenseVerificationForm({
       />
 
       <Input
-        label="License Expiry *"
+        label="Licence Expiry *"
         variant="date"
         value={data.licenseExpiry}
         onChange={(e) => onChange('licenseExpiry', e.target.value)}
@@ -264,7 +272,7 @@ export function LicenseVerificationForm({
 
       <Input
         label="Issuing Authority *"
-        placeholder="e.g., DMV"
+        placeholder="e.g., Barbados Licensing Authority"
         value={data.licenseIssuer}
         onChange={(e) => onChange('licenseIssuer', e.target.value)}
         error={errors.licenseIssuer}
@@ -272,7 +280,7 @@ export function LicenseVerificationForm({
       />
 
       <Input
-        label="License Class"
+        label="Licence Class"
         placeholder="e.g., B"
         value={data.licenseClass}
         onChange={(e) => onChange('licenseClass', e.target.value)}

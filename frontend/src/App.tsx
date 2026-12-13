@@ -58,6 +58,11 @@ function App() {
   const [capturedImageData, setCapturedImageData] = useState<string | null>(null);
   const [capturedPhotoPreview, setCapturedPhotoPreview] = useState<string | null>(null);
   const [scanningLicense, setScanningLicense] = useState(false);
+  const [licenseScan, setLicenseScan] = useState<{
+    status: 'idle' | 'scanning' | 'success' | 'partial' | 'failed';
+    message: string;
+    extractedCount: number;
+  }>({ status: 'idle', message: '', extractedCount: 0 });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [dateAvailability, setDateAvailability] = useState<{ available: boolean; loading: boolean; message: string }>({ available: true, loading: false, message: '' });
@@ -110,41 +115,77 @@ function App() {
     setCapturedImageData(imageData);
     setCapturedPhotoPreview(imageData);
     setScanningLicense(true);
+    setLicenseScan({ status: 'scanning', message: 'Saving your licence photo and reading the details...', extractedCount: 0 });
 
     try {
       const extracted = await api.scanLicense(imageData);
+      const photoSaved = Boolean(extracted.licensePhotoUrl);
+      if (photoSaved) {
+        // The scan endpoint has already saved this exact photo to the
+        // licence bucket, so confirmation must not upload it again.
+        setCapturedImageData(null);
+      }
 
-      // Only auto-fill fields that exist on a driver's license
-      // (name, address, license number, expiry, issuer, class)
-      const hasLicenseData =
-        extracted.customerName ||
-        extracted.customerAddress ||
-        extracted.licenseNumber ||
-        extracted.licenseExpiry ||
-        extracted.licenseIssuer ||
-        extracted.licenseClass;
+      // Count what OCR actually returned so the messaging can match
+      // reality: full, partial, or nothing read.
+      const extractedValues = [
+        extracted.customerName,
+        extracted.customerAddress,
+        extracted.licenseNumber,
+        extracted.licenseExpiry,
+        extracted.licenseIssuer,
+        extracted.licenseClass,
+      ];
+      const extractedCount = extractedValues.filter((v) => typeof v === 'string' && v.trim()).length;
 
-      if (hasLicenseData) {
-        setBooking((prev) => ({
-          ...prev,
-          customerName: extracted.customerName || prev.customerName,
-          customerAddress: extracted.customerAddress || prev.customerAddress,
-          licenseNumber: extracted.licenseNumber || prev.licenseNumber,
-          licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
-          licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
-          licenseClass: extracted.licenseClass || prev.licenseClass,
-          licensePhotoUrl: imageData || prev.licensePhotoUrl,
-        }));
-        addToast('success', 'License scanned — details auto-filled');
+      setBooking((prev) => ({
+        ...prev,
+        customerName: extracted.customerName || prev.customerName,
+        customerAddress: extracted.customerAddress || prev.customerAddress,
+        licenseNumber: extracted.licenseNumber || prev.licenseNumber,
+        licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
+        licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
+        licenseClass: extracted.licenseClass || prev.licenseClass,
+        licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
+      }));
+
+      if (extractedCount === extractedValues.length && !extracted.ocrError) {
+        setLicenseScan({
+          status: 'success',
+          message: photoSaved
+            ? 'Licence photo saved and details read from it. Please check them below.'
+            : 'Details read from your licence. Please check them below.',
+          extractedCount,
+        });
+        addToast('success', 'Licence scanned — please check the details');
+      } else if (extractedCount > 0) {
+        setLicenseScan({
+          status: 'partial',
+          message: photoSaved
+            ? 'Licence photo saved. We could only read some details — please check them and fill in anything missing.'
+            : 'We could only read some details — please check them and fill in anything missing.',
+          extractedCount,
+        });
+        addToast('warning', 'Only some licence details could be read — please check and complete them');
       } else {
-        setBooking((prev) => ({
-          ...prev,
-          licensePhotoUrl: imageData || prev.licensePhotoUrl,
-        }));
-        addToast('warning', 'Could not extract details from license — please enter manually');
+        setLicenseScan({
+          status: 'failed',
+          message: photoSaved
+            ? 'Licence photo saved, but we could not read the details from it. Please enter them manually below.'
+            : 'We could not read the details from that photo. Please enter them manually below.',
+          extractedCount,
+        });
+        addToast('warning', 'Could not read licence details — please enter them manually');
       }
     } catch {
-      addToast('error', 'License scan failed — please enter details manually');
+      // Scan request failed outright (including photo storage): the
+      // captured photo is kept and uploaded at confirmation instead.
+      setLicenseScan({
+        status: 'failed',
+        message: 'The licence scan did not go through, so no details were read. Please enter them manually below; your photo will be uploaded when you confirm.',
+        extractedCount: 0,
+      });
+      addToast('error', 'Licence scan failed — please enter details manually');
     } finally {
       setScanningLicense(false);
     }
@@ -317,10 +358,10 @@ function App() {
       return;
     }
 
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    if (returnDate < pickup) {
-      setDateAvailability({ available: false, loading: false, message: 'Return date must be after pickup date' });
+    const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime || '09:00'}:00`);
+    const returnDate = new Date(`${booking.returnDate}T${booking.returnTime || '17:00'}:00`);
+    if (Number.isNaN(pickup.getTime()) || Number.isNaN(returnDate.getTime()) || returnDate <= pickup) {
+      setDateAvailability({ available: false, loading: false, message: 'Return must be after pickup — choose a later return time or date' });
       return;
     }
 
@@ -332,10 +373,10 @@ function App() {
     }
 
     const controller = new AbortController();
+    setDateAvailability((prev) => ({ ...prev, loading: true, message: '' }));
     const timeoutId = setTimeout(async () => {
-      setDateAvailability((prev) => ({ ...prev, loading: true }));
       try {
-        const result = await api.checkAvailability(booking.pickupDate!, booking.returnDate!, booking.vehicleId || 'v1');
+        const result = await api.checkAvailability(booking.pickupDate!, booking.returnDate!, booking.vehicleId || 'v1', controller.signal);
         if (!controller.signal.aborted) {
           if (result.available) {
             setDateAvailability({ available: true, loading: false, message: 'Dates are available' });
@@ -358,24 +399,25 @@ function App() {
       controller.abort();
       clearTimeout(timeoutId);
     };
-  }, [booking.pickupDate, booking.returnDate, booking.vehicleId]);
+  }, [booking.pickupDate, booking.pickupTime, booking.returnDate, booking.returnTime, booking.vehicleId]);
+
+  // Rental days are counted in 24-hour periods from pickup date+time to
+  // return date+time: same day (return after pickup) = 1 day, exactly
+  // 24 hours = 1 day, 25 hours = 2 days. Returns 0 for an invalid range
+  // (return at or before pickup), which validation blocks.
+  const calculateTotalDays = () => {
+    if (!booking.pickupDate || !booking.returnDate) return 1;
+    const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime || '09:00'}:00`);
+    const returnDate = new Date(`${booking.returnDate}T${booking.returnTime || '17:00'}:00`);
+    const elapsedMs = returnDate.getTime() - pickup.getTime();
+    if (Number.isNaN(elapsedMs) || elapsedMs <= 0) return 0;
+    return Math.max(1, Math.ceil(elapsedMs / (1000 * 60 * 60 * 24)));
+  };
 
   const calculateTotalCost = () => {
     const selectedVehicle = vehicles.find((v) => v.id === booking.vehicleId);
-    if (!booking.pickupDate || !booking.returnDate || !selectedVehicle) return 0;
-
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    const days = Math.ceil((returnDate.getTime() - pickup.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-
-    return days * selectedVehicle.rate;
-  };
-
-  const calculateTotalDays = () => {
-    if (!booking.pickupDate || !booking.returnDate) return 1;
-    const pickup = new Date(booking.pickupDate);
-    const returnDate = new Date(booking.returnDate);
-    return Math.ceil((returnDate.getTime() - pickup.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (!selectedVehicle) return 0;
+    return calculateTotalDays() * selectedVehicle.rate;
   };
 
   const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -392,24 +434,24 @@ function App() {
         setError('Please select both pickup and return dates');
         return;
       }
-      const pickup = new Date(booking.pickupDate);
-      const returnDate = new Date(booking.returnDate);
+      if (!booking.pickupTime || !booking.returnTime) {
+        setError('Please select pickup and return times');
+        return;
+      }
+      const pickup = new Date(`${booking.pickupDate}T${booking.pickupTime}:00`);
+      const returnDate = new Date(`${booking.returnDate}T${booking.returnTime}:00`);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       if (pickup < today) {
         setError('Pickup date cannot be in the past');
         return;
       }
-      if (returnDate < pickup) {
-        setError('Return date must be after pickup date');
+      if (Number.isNaN(pickup.getTime()) || Number.isNaN(returnDate.getTime()) || returnDate <= pickup) {
+        setError('Return must be after pickup — choose a later return time or date');
         return;
       }
       if (!dateAvailability.available) {
         setError('Selected dates are not available — please choose different dates');
-        return;
-      }
-      if (!booking.pickupTime || !booking.returnTime) {
-        setError('Please select pickup and return times');
         return;
       }
     }
@@ -496,9 +538,11 @@ function App() {
       // confirmation — no "email the photo later" bypass. A licence photo
       // already saved on the profile needs no re-upload.
       let licensePhotoUrl = (booking.licensePhotoUrl || '').trim();
-      if (capturedImageData) {
+      const unsavedPhotoData = capturedImageData
+        || (licensePhotoUrl.startsWith('data:') ? licensePhotoUrl : null);
+      if (unsavedPhotoData) {
         try {
-          licensePhotoUrl = await api.uploadPhoto(capturedImageData);
+          licensePhotoUrl = await api.uploadPhoto(unsavedPhotoData);
           setBooking((prev) => ({ ...prev, licensePhotoUrl }));
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Photo upload failed';
@@ -699,7 +743,8 @@ function App() {
                         <Calendar size={20} /> Pick a date to start
                       </h3>
                       <p className="step-column-desc">
-                        Select a vehicle, then tap any available date to jump straight to booking.
+                        Select a vehicle, then tap your pickup date and return date.
+                        Tap the same date twice for a one-day rental.
                       </p>
                       <AvailabilityCalendar
                         onDateSelect={(date) => {
@@ -709,9 +754,17 @@ function App() {
                           }
                           setError('');
                           handleBookingChange('pickupDate', date);
-                          const ret = new Date(date);
-                          ret.setDate(ret.getDate() + 1);
-                          handleBookingChange('returnDate', ret.toISOString().split('T')[0]);
+                          handleBookingChange('returnDate', date);
+                          setStep(2);
+                        }}
+                        onRangeSelect={(start, end) => {
+                          if (!booking.vehicleId) {
+                            setError('Please select a vehicle');
+                            return;
+                          }
+                          setError('');
+                          handleBookingChange('pickupDate', start);
+                          handleBookingChange('returnDate', end);
                           setStep(2);
                         }}
                         selectedPickup={booking.pickupDate}
@@ -806,9 +859,11 @@ function App() {
                   <AvailabilityCalendar
                     onDateSelect={(date) => {
                       handleBookingChange('pickupDate', date);
-                      const ret = new Date(date);
-                      ret.setDate(ret.getDate() + 1);
-                      handleBookingChange('returnDate', ret.toISOString().split('T')[0]);
+                      handleBookingChange('returnDate', date);
+                    }}
+                    onRangeSelect={(start, end) => {
+                      handleBookingChange('pickupDate', start);
+                      handleBookingChange('returnDate', end);
                     }}
                     selectedPickup={booking.pickupDate}
                     selectedReturn={booking.returnDate}
@@ -853,17 +908,29 @@ function App() {
         {/* Step 3: License Verification */}
         {step === 3 && !bookingRef && (
           <div ref={step3Ref} className="step-container">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Driver's License</h2>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Driver's Licence</h2>
             <p className="section-desc">
-              Upload or take a photo of your license and we'll auto-fill your details. You can review and confirm on the final step.
+              Upload or take a photo of your licence. We save the photo first,
+              then try to read the details from it — you can check and correct
+              everything before confirming.
             </p>
-            {scanningLicense && (
+            {scanningLicense ? (
               <div style={{ marginBottom: 'var(--space-4)' }} role="status" aria-live="polite">
-                <Spinner message="Scanning license..." size="sm" />
+                <Spinner message="Saving licence photo and reading details..." size="sm" />
               </div>
-            )}
+            ) : licenseScan.message ? (
+              <div style={{ marginBottom: 'var(--space-4)' }}>
+                <Alert
+                  type={licenseScan.status === 'success' ? 'success' : licenseScan.status === 'partial' ? 'warning' : 'error'}
+                  title={licenseScan.status === 'success' ? 'Licence read' : licenseScan.status === 'partial' ? 'Some details read' : 'Enter details manually'}
+                >
+                  {licenseScan.message}
+                </Alert>
+              </div>
+            ) : null}
             <div className="step-form-fields" style={{ maxWidth: '600px' }}>
               <LicenseVerificationForm
+                scanStatus={licenseScan.status}
                 data={{
                   licenseNumber: booking.licenseNumber || '',
                   licenseExpiry: booking.licenseExpiry || '',
@@ -898,7 +965,13 @@ function App() {
           <div ref={step4Ref} className="step-container">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Your Information</h2>
             <p className="section-desc">
-              Fields were auto-filled from your license scan. Review and correct if needed.
+              {licenseScan.status === 'success'
+                ? 'Your details were read from your licence scan. Please review and correct anything that is wrong.'
+                : licenseScan.status === 'partial'
+                  ? 'Only some details could be read from your licence. Please complete anything missing and correct anything that is wrong.'
+                  : licenseScan.status === 'failed'
+                    ? 'No details could be read from your licence scan, so please enter your information below.'
+                    : 'Please enter your information below.'}
             </p>
             <div className="step-form-fields" style={{ maxWidth: '600px' }}>
               <PersonalInfoForm
@@ -979,7 +1052,7 @@ function App() {
             {user && !profileSaved && (
               <div className="profile-prompt profile-prompt-save">
                 <h3>Save your info for next time?</h3>
-                <p>We'll save your name, phone, and license details from this booking so you don't have to type them again.</p>
+                <p>We'll save your name, phone, and licence details from this booking so you don't have to type them again.</p>
                 <Button variant="primary" onClick={handleSaveProfile} style={{ marginRight: 'var(--space-3)' }}>
                   Save My Info
                 </Button>

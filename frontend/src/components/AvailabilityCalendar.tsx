@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useGSAP } from '@gsap/react';
 import { gsap } from 'gsap';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { api } from '../services/api';
 
 interface CalendarDay {
   date: Date;
@@ -22,7 +23,8 @@ interface AvailabilityCalendarProps {
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function toDateStr(d: Date): string {
-  return d.toISOString().split('T')[0];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function AvailabilityCalendar({
@@ -34,6 +36,7 @@ export function AvailabilityCalendar({
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [bookedDates, setBookedDates] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
   const [slideDirection, setSlideDirection] = useState<'left' | 'right' | null>(null);
   const [rangeStart, setRangeStart] = useState<string | null>(null);
   const [rangeEnd, setRangeEnd] = useState<string | null>(null);
@@ -44,41 +47,54 @@ export function AvailabilityCalendar({
   const monthLabelRef = useRef<HTMLHeadingElement>(null);
   const touchStartX = useRef(0);
   const dragMoved = useRef(false);
+  // Range tap state: pointerdown fires before click, so remember whether
+  // this tap started a new range (wait for the return tap) or completes a
+  // pending one (second tap — same date again means a one-day rental).
+  const tapStartedRange = useRef(false);
+  const tapCompletesRange = useRef(false);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Fetch availability for current month
+  // Fetch availability for current month. Each request is aborted when
+  // the month changes and hard-times-out in the API layer, so loading
+  // always resolves and a stale month response can never overwrite the
+  // month now on screen.
   useEffect(() => {
+    const controller = new AbortController();
     const fetchAvailability = async () => {
       setLoading(true);
+      setAvailabilityError('');
       try {
         const year = currentMonth.getFullYear();
         const month = currentMonth.getMonth();
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
 
-        const response = await fetch('/api/check-availability-batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            startDate: firstDay.toISOString().split('T')[0],
-            endDate: lastDay.toISOString().split('T')[0],
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
+        const data = await api.checkAvailabilityBatch(
+          toDateStr(firstDay),
+          toDateStr(lastDay),
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
           setBookedDates(new Set(data.bookedDates || []));
         }
       } catch {
-        // Silently fail — calendar still works
+        if (!controller.signal.aborted) {
+          // Calendar still works; say plainly that booked dates may be
+          // missing instead of leaving a spinner running.
+          setBookedDates(new Set());
+          setAvailabilityError('Could not load booked dates — availability will be confirmed when you choose your dates.');
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchAvailability();
+    return () => controller.abort();
   }, [currentMonth]);
 
   // GSAP month transition
@@ -174,6 +190,15 @@ export function AvailabilityCalendar({
   const handleDayPointerDown = (day: CalendarDay) => {
     if (!canSelect(day)) return;
     dragMoved.current = false;
+    tapStartedRange.current = false;
+    tapCompletesRange.current = false;
+    if (onRangeSelect && rangeStart && !rangeEnd) {
+      // A pickup date is already pending: this tap picks the return date
+      // (the same date again = one-day rental). Don't overwrite the start.
+      tapCompletesRange.current = true;
+      return;
+    }
+    tapStartedRange.current = Boolean(onRangeSelect);
     setIsDragging(true);
     setRangeStart(toDateStr(day.date));
     setRangeEnd(null);
@@ -193,11 +218,17 @@ export function AvailabilityCalendar({
     if (!isDragging) return;
     setIsDragging(false);
     setHoverDate(null);
-    if (rangeStart && rangeEnd && rangeStart !== rangeEnd) {
+    if (rangeStart && rangeEnd && dragMoved.current) {
+      // Dragged range — including dragging back onto the start date,
+      // which is a one-day rental.
       commitRange(rangeStart, rangeEnd);
+      setRangeStart(null);
+      setRangeEnd(null);
     } else if (rangeStart && !dragMoved.current && !onRangeSelect) {
       onDateSelect(rangeStart);
     }
+    // Plain tap with onRangeSelect: keep rangeStart pending and let the
+    // click handler decide (start waiting vs. complete the range).
   };
 
   const handleClick = (day: CalendarDay) => {
@@ -205,17 +236,22 @@ export function AvailabilityCalendar({
 
     if (onRangeSelect) {
       const dateStr = toDateStr(day.date);
-      if (!rangeStart || (rangeStart && rangeEnd)) {
-        // Start a new range
-        setRangeStart(dateStr);
-        setRangeEnd(null);
-      } else if (rangeStart === dateStr) {
-        // Same date again — single-day range
-        commitRange(dateStr, dateStr);
+      if (tapCompletesRange.current && rangeStart) {
+        // Second tap completes the range; same date again = one day.
+        tapCompletesRange.current = false;
+        commitRange(rangeStart, dateStr);
         setRangeStart(null);
         setRangeEnd(null);
+      } else if (tapStartedRange.current) {
+        // First tap only sets the pickup date (done on pointerdown);
+        // wait for the return-date tap.
+        tapStartedRange.current = false;
+      } else if (!rangeStart || rangeEnd) {
+        // Keyboard activation (no pointerdown): start a new range.
+        setRangeStart(dateStr);
+        setRangeEnd(null);
       } else {
-        // Complete the range
+        // Keyboard activation completing a pending range.
         commitRange(rangeStart, dateStr);
         setRangeStart(null);
         setRangeEnd(null);
@@ -233,7 +269,7 @@ export function AvailabilityCalendar({
 
   // Effective range: props (pre-filled) or internal selection
   const effStart = rangeStart || selectedPickup || '';
-  const effEnd = rangeEnd || selectedReturn || '';
+  const effEnd = rangeStart ? rangeEnd || '' : selectedReturn || '';
   const previewEnd = isDragging ? rangeEnd : hoverDate && effStart && !effEnd ? hoverDate : null;
   const previewEndEff = previewEnd || effEnd;
 
@@ -338,7 +374,7 @@ export function AvailabilityCalendar({
               {effStart && effEnd ? (
                 <>Selected: {effStart} → {effEnd}</>
               ) : (
-                <>Pick return date — or drag</>
+                <>Pick return date — tap same date for 1 day, or drag</>
               )}
             </span>
           )}
@@ -415,7 +451,7 @@ export function AvailabilityCalendar({
           </span>
         )}
         {onRangeSelect && !hasSelection && (
-          <span className="calendar-legend-item calendar-legend-hint">Click + drag to select range</span>
+          <span className="calendar-legend-item calendar-legend-hint">Tap pickup + return dates (same date = 1 day), or drag</span>
         )}
         {hasSelection && (
           <button className="calendar-clear-btn" onClick={clearSelection}>
@@ -424,9 +460,11 @@ export function AvailabilityCalendar({
         )}
       </div>
 
-      {loading && (
-        <div className="calendar-loading">Checking availability...</div>
-      )}
+      {loading ? (
+        <div className="calendar-loading" role="status" aria-live="polite">Checking availability...</div>
+      ) : availabilityError ? (
+        <div className="calendar-loading" role="status" aria-live="polite">{availabilityError}</div>
+      ) : null}
     </div>
   );
 }

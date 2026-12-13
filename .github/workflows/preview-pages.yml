@@ -1,0 +1,142 @@
+name: Deploy DonsRental preview to GitHub Pages
+
+on:
+  push:
+    branches:
+      - preview
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out preview branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        # package-lock.json is currently out of sync with package.json, so
+        # npm ci fails. npm install resolves the current package.json in the
+        # runner without committing lockfile changes back to the repo.
+        run: npm install --no-audit --no-fund
+
+      - name: Build frontend for GitHub Pages
+        working-directory: frontend
+        env:
+          VITE_API_BASE: https://rentals.onlineverywhere.com/api
+        run: |
+          npx tsc -b
+          npx vite build --base=/DonsRental/
+
+      - name: Prepare preview build
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import shutil
+
+          dist = Path('frontend/dist')
+          base = '/DonsRental'
+
+          # The production app uses a few root-absolute public asset and route
+          # URLs. Prefix those in the built files so they stay inside the
+          # GitHub Pages project path instead of escaping to github.io root.
+          replacements = {
+              '/vehicle.webp': f'{base}/vehicle.webp',
+              '/vehicle.png': f'{base}/vehicle.png',
+              '/dons-car.webp': f'{base}/dons-car.webp',
+              '/dons-car.png': f'{base}/dons-car.png',
+              '/dons-rental-logo.png': f'{base}/dons-rental-logo.png',
+              '/icons.svg': f'{base}/icons.svg',
+              '/favicon.svg': f'{base}/favicon.svg',
+              '/manifest.json': f'{base}/manifest.json',
+              'href:"/book"': f'href:"{base}/book"',
+              "href:'/book'": f"href:'{base}/book'",
+              'href:"/privacy"': f'href:"{base}/privacy"',
+              "href:'/privacy'": f"href:'{base}/privacy'",
+              'href:"/terms"': f'href:"{base}/terms"',
+              "href:'/terms'": f"href:'{base}/terms'",
+              'href:"/"': f'href:"{base}/"',
+              "href:'/'": f"href:'{base}/'",
+              'href:`/book`': f'href:`{base}/book`',
+              'href:`/privacy`': f'href:`{base}/privacy`',
+              'href:`/terms`': f'href:`{base}/terms`',
+              'href:`/`': f'href:`{base}/`',
+          }
+
+          for path in dist.rglob('*'):
+              if path.suffix not in {'.html', '.js', '.css'}:
+                  continue
+              text = path.read_text()
+              original = text
+              for old, new in replacements.items():
+                  text = text.replace(old, new)
+              if text != original:
+                  path.write_text(text)
+
+          guard = '''<script>
+          (() => {
+            const banner = document.createElement('div');
+            banner.textContent = 'PREVIEW — Don\\'s Rental preview branch. Booking creation is disabled.';
+            banner.style.cssText = 'position:fixed;z-index:99999;left:12px;right:12px;top:12px;padding:10px 14px;border-radius:999px;background:#111;color:#ffcc00;font:600 14px system-ui;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.25)';
+            addEventListener('DOMContentLoaded', () => document.body.appendChild(banner));
+
+            const originalFetch = window.fetch.bind(window);
+            window.fetch = async (input, init = {}) => {
+              const url = typeof input === 'string' ? input : input.url;
+              const method = (init.method || (typeof input !== 'string' && input.method) || 'GET').toUpperCase();
+              if (method !== 'GET' && /\\/bookings(?:\\?|$)/.test(url)) {
+                return new Response(
+                  JSON.stringify({ detail: 'Preview only: booking creation is disabled.' }),
+                  { status: 403, headers: { 'Content-Type': 'application/json' } }
+                );
+              }
+              return originalFetch(input, init);
+            };
+          })();
+          </script>'''
+
+          index = dist / 'index.html'
+          html = index.read_text()
+          if 'Booking creation is disabled' not in html:
+              html = html.replace('</head>', guard + '</head>')
+              index.write_text(html)
+
+          # GitHub Pages SPA fallback: direct visits to /DonsRental/book etc.
+          # serve the app shell instead of a GitHub 404 page.
+          shutil.copyfile(index, dist / '404.html')
+          PY
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

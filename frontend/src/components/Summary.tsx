@@ -21,7 +21,7 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
     { label: 'Your Name', value: booking.customerName },
     { label: 'Email', value: booking.customerEmail },
     { label: 'Phone', value: booking.customerPhone },
-    { label: 'License Number', value: booking.licenseNumber },
+    { label: 'Licence Number', value: booking.licenseNumber },
   ];
 
   return (
@@ -41,14 +41,18 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
         </div>
       </Card>
 
-      {/* License Photo Preview */}
+      {/* Licence Photo Preview */}
       {capturedPhotoPreview && (
         <Card className="border-4 border-bau-yellow" aria-labelledby="license-photo-heading">
-          <h3 id="license-photo-heading" className="text-2xl font-bold text-uppercase mb-lg">License Photo</h3>
-          <p className="text-sm text-bau-gray mb-md">Your license photo will be uploaded after booking confirmation.</p>
+          <h3 id="license-photo-heading" className="text-2xl font-bold text-uppercase mb-lg">Licence Photo</h3>
+          <p className="text-sm text-bau-gray mb-md">
+            {booking.licensePhotoUrl && !booking.licensePhotoUrl.startsWith('data:')
+              ? 'Your licence photo was saved during the scan and is attached to this booking.'
+              : 'Your licence photo will be uploaded when you confirm this booking.'}
+          </p>
           <img
             src={capturedPhotoPreview}
-            alt="Preview of your captured driver's license photo"
+            alt="Preview of your captured driver's licence photo"
             style={{ maxHeight: '200px', borderRadius: '8px', border: '2px solid var(--color-yellow)', display: 'block', margin: '0 auto' }}
           />
         </Card>
@@ -57,6 +61,14 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
       <Card className="bg-bau-black text-white p-2xl border-4 border-bau-yellow" aria-label={`Total cost: ${booking.totalCost} Barbados dollars`}>
         <p className="text-sm text-uppercase opacity-75 mb-sm">Total Cost (BBD)</p>
         <p className="text-4xl font-extrabold text-bau-yellow">Bds${booking.totalCost}</p>
+        {vehicle && booking.totalDays ? (
+          <p className="text-sm opacity-75 mt-sm">
+            {booking.totalDays} day{booking.totalDays === 1 ? '' : 's'} × Bds${vehicle.rate}/day = Bds${booking.totalCost}.
+            Rental days are counted in 24-hour periods from your pickup time:
+            same-day return = 1 day, exactly 24 hours = 1 day, past 24 hours
+            starts another rental day.
+          </p>
+        ) : null}
       </Card>
     </div>
   );
@@ -90,10 +102,10 @@ export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef }:
 
       {photoUrl && (
         <Card className="border-4 border-bau-yellow bg-bau-off-white confirm-card-enter" aria-labelledby="license-uploaded-heading">
-          <p id="license-uploaded-heading" className="text-sm text-bau-gray text-uppercase font-semibold mb-md"><Image size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> License Photo Uploaded</p>
+          <p id="license-uploaded-heading" className="text-sm text-bau-gray text-uppercase font-semibold mb-md"><Image size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> Licence Photo Saved</p>
           <img
             src={photoUrl}
-            alt="Uploaded driver's license photo"
+            alt="Saved driver's licence photo"
             style={{ maxHeight: '200px', borderRadius: '8px', border: '2px solid var(--color-yellow)', display: 'block', margin: '0 auto' }}
           />
           <p className="text-xs text-bau-gray mt-sm">Securely stored for your booking record</p>

@@ -4,6 +4,7 @@ Don's Rental — Vertex AI Agent (ADK)
 Deploy to Agent Engine via `python deploy.py`.
 """
 
+import math
 import os
 import re
 import json
@@ -23,6 +24,7 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from google import genai as genai_client
+from google.cloud import storage as gcs_storage
 
 logging.basicConfig(level=logging.INFO)
 
@@ -86,6 +88,41 @@ def _get_calendar():
     _calendar_svc = build('calendar', 'v3', credentials=creds)
     return _calendar_svc
 
+GCS_BUCKET = os.environ.get('GCS_BUCKET', 'donsrental-license-photos')
+GCS_PHOTOS_PREFIX = os.environ.get('GCS_PHOTOS_PREFIX', 'license-photos')
+
+_gcs_client = None
+def _get_gcs():
+    global _gcs_client
+    if _gcs_client:
+        return _gcs_client
+    _ensure_init()
+    creds_json = _env('GOOGLE_SHEETS_CREDENTIALS')
+    if creds_json:
+        creds = service_account.Credentials.from_service_account_info(
+            json.loads(creds_json),
+            scopes=['https://www.googleapis.com/auth/cloud-platform'],
+        )
+        _gcs_client = gcs_storage.Client(credentials=creds)
+    else:
+        _gcs_client = gcs_storage.Client()
+    return _gcs_client
+
+
+def _upload_license_photo_to_gcs(image_bytes: bytes) -> dict:
+    """Save a licence photo to the licence bucket and return its URL/path."""
+    blob_name = f"{GCS_PHOTOS_PREFIX}/pending-{uuid.uuid4().hex[:8]}.jpg"
+    blob = _get_gcs().bucket(GCS_BUCKET).blob(blob_name)
+    blob.upload_from_string(image_bytes, content_type='image/jpeg', timeout=30)
+    return {
+        'licensePhotoUrl': blob.generate_signed_url(
+            expiration=timedelta(days=7), method='GET'
+        ),
+        'licensePhotoBucket': GCS_BUCKET,
+        'licensePhotoPath': blob_name,
+    }
+
+
 _gmail_svc = None
 def _get_gmail():
     global _gmail_svc
@@ -117,6 +154,21 @@ def _parse_date(d: str):
 
 def _dates_overlap(a1, a2, b1, b2):
     return a1 <= b2 and b1 <= a2
+
+def _rental_days(pickup_date: str, return_date: str,
+                 pickup_time: str = '09:00', return_time: str = '09:00'):
+    """Rental days in 24-hour periods from pickup date+time to return
+    date+time: same day (return after pickup) = 1, exactly 24 hours = 1,
+    25 hours = 2. Returns None for an invalid range."""
+    try:
+        p = datetime.strptime(f"{pickup_date[:10]} {(pickup_time or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+        r = datetime.strptime(f"{return_date[:10]} {(return_time or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+    except Exception:
+        return None
+    elapsed = (r - p).total_seconds()
+    if elapsed <= 0:
+        return None
+    return max(1, math.ceil(elapsed / 86400))
 
 def _ensure_bookings_sheet(svc):
     """Ensure the configured spreadsheet has an initialized Bookings sheet."""
@@ -328,7 +380,7 @@ def find_available_dates(vehicle_id: str, duration_days: int, start_from: str = 
         Dict with {available_dates: [{pickup, return, total_days, label}], search_from, searched_days}.
     """
     if duration_days < 1:
-        duration_days = 2
+        duration_days = 1
 
     today = date.today()
     search_start = _parse_date(start_from) if start_from else today
@@ -379,27 +431,41 @@ def find_available_dates(vehicle_id: str, duration_days: int, start_from: str = 
 
 
 def scan_license(image_base64: str) -> dict:
-    """Extract driver's license fields from a photo using Gemini.
+    """Save a driver's licence photo to the licence bucket, then OCR it.
 
     Args:
         image_base64: Base64-encoded JPEG image (with or without data:image prefix).
 
     Returns:
-        Dict with keys: customerName, licenseNumber, licenseExpiry, licenseIssuer,
-        customerAddress, licenseClass (null if not visible).
+        Dict with OCR fields plus licensePhotoUrl, licensePhotoBucket and
+        licensePhotoPath. If OCR fails after storage, the saved photo URL
+        is still returned with ocrError. If storage fails, an error is
+        returned and no saved photo URL is claimed.
     """
-    client = _get_genai()
-    if not client:
-        return {'error': 'Gemini API key not configured'}
-
     if ',' in image_base64:
-        image_base64 = image_base64.split(',', 1)[1]
+        header, image_base64 = image_base64.split(',', 1)
+        if 'data:' in header and 'image/' in header and 'image/jpeg' not in header and 'image/jpg' not in header:
+            return {'error': 'Only JPEG images are supported'}
 
     try:
-        image_bytes = base64.b64decode(image_base64)
+        image_bytes = base64.b64decode(image_base64, validate=True)
     except Exception:
         return {'error': 'Invalid base64 image data'}
 
+    if len(image_bytes) > 5 * 1024 * 1024:
+        return {'error': 'Image too large. Max 5242880 bytes.'}
+
+    try:
+        saved_photo = _upload_license_photo_to_gcs(image_bytes)
+    except Exception as e:
+        logging.error(f'Licence photo storage failed during agent scan: {e}')
+        return {'error': 'Licence photo could not be saved to storage. Please try again.'}
+
+    client = _get_genai()
+    if not client:
+        return {**saved_photo, 'ocrError': 'Gemini API key not configured'}
+
+    raw = ''
     try:
         prompt = """Extract the following fields from this Barbados driver's license image.
 Return ONLY valid JSON (no markdown, no backticks) with these exact keys:
@@ -418,14 +484,15 @@ If a field is not visible, set it to null."""
         raw = re.sub(r'^```(?:json)?\s*', '', raw)
         raw = re.sub(r'\s*```$', '', raw)
         parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise ValueError('Vision API response was not a JSON object')
         if parsed.get('licenseExpiry'):
             parsed['licenseExpiry'] = _normalize_expiry(parsed['licenseExpiry'])
-        return parsed
+        return {**parsed, **saved_photo}
     except json.JSONDecodeError:
-        return {'raw_text': raw, 'error': 'Could not parse as structured JSON'}
+        return {**saved_photo, 'raw_text': raw, 'ocrError': 'Could not parse as structured JSON'}
     except Exception as e:
-        return {'error': str(e)}
-
+        return {**saved_photo, 'ocrError': str(e)}
 
 def _normalize_expiry(value) -> str:
     """Normalize a license expiry string to YYYY-MM-DD, or '' if unparseable."""
@@ -490,6 +557,8 @@ def check_availability(vehicle_id: str, pickup_date: str, return_date: str) -> d
     re_d = _parse_date(return_date)
     if not pu or not re_d:
         return {'available': False, 'conflicts': [], 'error': 'Invalid date format. Use YYYY-MM-DD.'}
+    if re_d < pu:
+        return {'available': False, 'conflicts': [], 'error': 'Return date must not be before pickup date.'}
 
     conflicts = []
     lookup_failures = []
@@ -593,6 +662,7 @@ def create_booking(
     license_issuer: str,
     license_class: str,
     payment_method: str = 'pay_on_pickup',
+    license_photo_url: str = '',
 ) -> dict:
     """Create a rental booking in the spreadsheet and send confirmation emails.
 
@@ -612,6 +682,8 @@ def create_booking(
         license_issuer: Issuing authority.
         license_class: License class/type.
         payment_method: pay_on_pickup, bank_transfer.
+        license_photo_url: Saved licence-photo URL returned by scan_license.
+            Required; it must point to the configured licence bucket/prefix.
 
     Returns:
         Dict with bookingId, success, message.
@@ -627,6 +699,15 @@ def create_booking(
             'message': "A valid driver's licence is required to create a booking. Please provide a licence number and a valid, unexpired expiry date.",
         }
 
+    license_photo_url = (license_photo_url or '').strip()
+    expected_photo_prefix = f'https://storage.googleapis.com/{GCS_BUCKET}/{GCS_PHOTOS_PREFIX}/'
+    if not license_photo_url.startswith(expected_photo_prefix):
+        return {
+            'booking_id': None,
+            'success': False,
+            'message': "A saved driver's licence photo is required to create a booking. Please scan/upload the licence photo first and pass the licensePhotoUrl returned by scan_license.",
+        }
+
     license_number = (license_number or '').strip()
     license_expiry = _normalize_expiry(license_expiry)
 
@@ -636,12 +717,14 @@ def create_booking(
     pickup_time = pickup_time or '09:00'
     return_time = return_time or '09:00'
 
-    try:
-        start = datetime.strptime(pickup_date, '%Y-%m-%d')
-        end = datetime.strptime(return_date, '%Y-%m-%d')
-        days = max(1, (end - start).days + 1)
-    except Exception:
-        days = 1
+    days = _rental_days(pickup_date, return_date, pickup_time, return_time)
+    if days is None:
+        return {
+            'booking_id': None,
+            'success': False,
+            'message': 'Return date and time must be after pickup date and time. '
+                       'A one-day rental can return the same day, or the next day at the same pickup time.',
+        }
 
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicle_id must never produce a Confirmed $0 booking.
@@ -679,7 +762,7 @@ def create_booking(
         customer_name, customer_email, customer_phone, customer_address,
         license_number, license_expiry, license_issuer, license_class,
         payment_method, total, days, '', '',
-        '',
+        license_photo_url,
     ]
 
     sid = _env('SPREADSHEET_ID')
@@ -690,7 +773,7 @@ def create_booking(
             _ensure_bookings_sheet(svc)
             svc.spreadsheets().values().append(
                 spreadsheetId=sid,
-                range='Bookings!A:V',
+                range='Bookings!A:W',
                 valueInputOption='USER_ENTERED',
                 body={'values': [row]},
             ).execute()
@@ -893,10 +976,15 @@ BOOKING FLOW — guide the customer step by step:
      If they give a duration, call find_available_dates to show open slots.
   3. Once dates are confirmed, show the vehicle info and total price.
   4. Ask for their name, email, and phone number.
-  5. Ask for their driver's license number and expiry date. Both are mandatory;
-     create_booking refuses a missing or expired licence.
+  5. Ask for their driver's licence photo and call scan_license. The scan
+     saves the photo to the licence bucket and returns licensePhotoUrl;
+     keep that exact URL. Also confirm the licence number and expiry date.
+     All are mandatory; create_booking refuses a missing/expired licence
+     or a booking without the saved licensePhotoUrl.
   6. Confirm ALL details before booking — summarize everything.
-  7. Call create_booking. If not available, suggest alternatives.
+  7. Call create_booking, passing license_photo_url as the exact
+     licensePhotoUrl returned by scan_license. Never invent or alter it.
+     If not available, suggest alternatives.
   8. Share the booking reference and confirm an invoice was emailed.
 
 SUGGESTIONS — end every response with a [SUGGESTIONS] line.
@@ -912,7 +1000,7 @@ IMPORTANT RULES:
 - If they ask something unrelated (weather, directions, etc.), briefly answer then redirect.
 - Keep responses short and friendly. Use Bds$ for prices.
 - Never make up details — use your tools to check real data.
-- Never call create_booking without a real licence number and unexpired expiry date.
+- Never call create_booking without a real licence number, unexpired expiry date, and the saved licensePhotoUrl returned by scan_license.
 - Never ask for pickup/dropoff times — default to 09:00 and only change if they specify.
 - Always use find_available_dates when the user mentions a duration rather than specific dates.
 """

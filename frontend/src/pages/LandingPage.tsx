@@ -1,5 +1,6 @@
 import { motion, useInView, AnimatePresence, useReducedMotion } from 'motion/react';
 import { useRef, useState, useEffect, type MouseEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import type { Vehicle } from '../types';
 
@@ -339,6 +340,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           <div className="nav-desktop" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
             <a href="#how-it-works" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', transition: 'color 0.2s' }}>How It Works</a>
             <a href="#fleet" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', transition: 'color 0.2s' }}>Fleet</a>
+            <Link to="/list-your-car" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', transition: 'color 0.2s' }}>List Your Car</Link>
             <motion.a href="/book" whileHover={{ scale: 1.05, boxShadow: '0 0 20px rgba(255,204,0,0.4)' }} whileTap={{ scale: 0.95 }} onClick={handleBookNowClick} style={{ backgroundColor: 'var(--color-yellow)', color: 'var(--color-black)', border: 'none', padding: 'var(--space-2) var(--space-5)', fontSize: 'var(--font-size-xs)', fontWeight: 700, fontFamily: 'var(--font-sans)', textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
               Book Now
             </motion.a>
@@ -355,6 +357,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="nav-mobile-menu" style={{ borderTop: '1px solid rgba(255,204,0,0.15)', padding: 'var(--space-4) var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', padding: 'var(--space-2) 0' }}>How It Works</a>
             <a href="#fleet" onClick={() => setMobileMenuOpen(false)} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', padding: 'var(--space-2) 0' }}>Fleet</a>
+            <Link to="/list-your-car" onClick={() => setMobileMenuOpen(false)} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase', letterSpacing: '0.1em', textDecoration: 'none', padding: 'var(--space-2) 0' }}>List Your Car</Link>
             <motion.a href="/book" whileTap={{ scale: 0.95 }} onClick={(event) => { setMobileMenuOpen(false); handleBookNowClick(event); }} style={{ backgroundColor: 'var(--color-yellow)', color: 'var(--color-black)', border: 'none', padding: 'var(--space-3) var(--space-6)', fontSize: 'var(--font-size-sm)', fontWeight: 700, fontFamily: 'var(--font-sans)', textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer', textAlign: 'center', textDecoration: 'none' }}>
               Book Now
             </motion.a>

@@ -8,6 +8,13 @@ export interface ScanLicenseResult extends Partial<BookingData> {
   licensePhotoPath?: string;
 }
 
+
+export interface OwnerInquiry {
+  ownerName: string; phone: string; email: string; make: string; model: string;
+  year: number; registration: string; location: string;
+  dailyRate: number | null; notes: string; photoCount: number;
+}
+
 const AVAILABILITY_TIMEOUT_MS = 10000;
 
 // Fetch with a hard timeout so an availability check can never leave the
@@ -77,6 +84,21 @@ export const api = {
       data,
       bookingRef: data.bookingId || 'BK-' + Date.now(),
     };
+  },
+
+
+  async submitOwnerInquiry(inquiry: OwnerInquiry): Promise<{ success: boolean; inquiryId: string }> {
+    const response = await fetch(`${API_BASE}/owner-inquiries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(inquiry),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Submission failed' }));
+      const detail = Array.isArray(error.detail) ? error.detail[0]?.msg : error.detail;
+      throw new Error(detail || 'Submission failed. Please try again.');
+    }
+    return await response.json();
   },
 
   // Check availability

@@ -9,7 +9,7 @@
     },
     "/book": {
       "title": "Book a Car in Barbados Online | Don's Rental",
-      "description": "Reserve your Barbados car rental online in minutes. Choose your vehicle, dates and licence details — no phone calls, no waiting.",
+      "description": "Reserve your Barbados car rental online in minutes. Choose your vehicle, dates and licence details \u2014 no phone calls, no waiting.",
       "robots": "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
     },
     "/terms": {
@@ -26,6 +26,11 @@
       "title": "Admin | Don's Rental",
       "description": "Private administration area for Don's Rental.",
       "robots": "noindex, nofollow"
+    },
+    "/list-your-car": {
+      "title": "List Your Car | Earn From Your Car in Barbados | Don's Rental",
+      "description": "Own a car in Barbados? List it with Don's Rental, set your own daily rate, and keep 80% of every booking. Every car is reviewed before it goes on the site.",
+      "robots": "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
     }
   }
 }

@@ -299,6 +299,47 @@ class BookingRequest(BaseModel):
             raise ValueError("Date is required")
         return v
 
+
+class OwnerInquiryRequest(BaseModel):
+    ownerName: str = ""
+    phone: str = ""
+    email: str = ""
+    make: str = ""
+    model: str = ""
+    year: int = 0
+    registration: str = ""
+    location: str = ""
+    dailyRate: Optional[float] = None
+    notes: str = ""
+    photoCount: int = 0
+
+    @field_validator("ownerName", "phone", "make", "model", "registration", "location")
+    @classmethod
+    def validate_required(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("This field is required")
+        return v.strip()[:200]
+
+    @field_validator("email")
+    @classmethod
+    def validate_owner_email(cls, v: str) -> str:
+        v = (v or "").strip()
+        if v and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("Invalid email address")
+        return v
+
+    @field_validator("year")
+    @classmethod
+    def validate_year(cls, v: int) -> int:
+        if v < 1990 or v > 2027:
+            raise ValueError("Enter a valid vehicle year")
+        return v
+
+    @field_validator("notes")
+    @classmethod
+    def validate_notes(cls, v: str) -> str:
+        return (v or "").strip()[:2000]
+
 class ScanLicenseRequest(BaseModel):
     image: str
 def _add_to_calendar(req: BookingRequest, ref: str):
@@ -1681,6 +1722,77 @@ async def create_booking(req: BookingRequest):
     if not sheet_ok:
         logger.warning("Booking %s created but Sheet sync FAILED", ref)
     return response
+
+
+OWNER_INQUIRY_HEADERS = [
+    'inquiryId','status','createdAt','ownerName','phone','email','make','model',
+    'year','registration','location','dailyRate','notes','photoCount',
+]
+
+def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
+    """Append an owner inquiry to a new OwnerInquiries tab in the bookings sheet."""
+    if not SPREADSHEET_ID:
+        logger.warning("No SPREADSHEET_ID set — skipping owner inquiry sheet write")
+        return False
+    try:
+        svc = _get_sheets()
+        with _sheet_creation_lock:
+            spreadsheet = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+            existing = [sh['properties']['title'] for sh in spreadsheet.get('sheets', [])]
+            if 'OwnerInquiries' not in existing:
+                try:
+                    svc.spreadsheets().batchUpdate(
+                        spreadsheetId=SPREADSHEET_ID,
+                        body={'requests': [{'addSheet': {'properties': {'title': 'OwnerInquiries'}}}]},
+                    ).execute()
+                except HttpError as e:
+                    if not (e.resp.status == 403 and 'conditionNotMet' in str(e)):
+                        raise
+                svc.spreadsheets().values().update(
+                    spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
+                    valueInputOption='USER_ENTERED', body={'values': [OWNER_INQUIRY_HEADERS]},
+                ).execute()
+        row = [[ref, 'New', datetime.utcnow().isoformat(), req.ownerName, req.phone,
+                req.email, req.make, req.model, req.year, req.registration.upper(),
+                req.location, req.dailyRate if req.dailyRate is not None else '',
+                req.notes, req.photoCount]]
+        svc.spreadsheets().values().append(
+            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:N',
+            valueInputOption='USER_ENTERED', body={'values': row},
+        ).execute()
+        logger.info("Owner inquiry %s written to Google Sheet", ref)
+        return True
+    except Exception as e:
+        logger.error("Failed to write owner inquiry %s to Google Sheet: %s", ref, e)
+        return False
+
+def _send_owner_inquiry_notification(req: OwnerInquiryRequest, ref: str) -> bool:
+    subject = f"New owner inquiry {ref} — {req.year} {req.make} {req.model}"
+    rate = f"Bds${req.dailyRate:.0f}/day" if req.dailyRate else "not stated"
+    lines = [
+        f"New vehicle-listing inquiry {ref}", "",
+        f"Owner: {req.ownerName}", f"Phone/WhatsApp: {req.phone}",
+        f"Email: {req.email or 'not stated'}", "",
+        f"Car: {req.year} {req.make} {req.model}",
+        f"Registration: {req.registration.upper()}", f"Location: {req.location}",
+        f"Daily rate wanted: {rate}", f"Photos mentioned: {req.photoCount} (not uploaded)",
+    ]
+    if req.notes:
+        lines += ["", f"Notes: {req.notes}"]
+    if SPREADSHEET_ID:
+        lines += ["", f"View in sheet (OwnerInquiries tab): https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"]
+    text = "\n".join(lines)
+    html = "<br>".join(html_escape(line) for line in lines)
+    return _send_gmail(OWNER_EMAIL, subject, html, text)
+
+@app.post("/api/owner-inquiries")
+async def create_owner_inquiry(req: OwnerInquiryRequest):
+    ref = "OI-" + os.urandom(4).hex().upper()
+    sheet_ok = _append_owner_inquiry_to_sheet(req, ref)
+    email_ok = _send_owner_inquiry_notification(req, ref)
+    if not sheet_ok and not email_ok:
+        raise HTTPException(502, "We could not record your inquiry. Please try again.")
+    return {"success": True, "inquiryId": ref, "sheetSynced": sheet_ok, "emailSent": email_ok}
 
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 

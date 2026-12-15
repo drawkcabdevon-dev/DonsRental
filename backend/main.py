@@ -968,9 +968,11 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
             for key, default in _vehicle_defaults.items():
                 if key not in v or not v[key]:
                     v[key] = default
-            # Normalize fueltype → fuelType (sheet may use lowercase)
+            # Normalize lowercase sheet headers → frontend names
             if "fueltype" in v and "fuelType" not in v:
                 v["fuelType"] = v.pop("fueltype")
+            if v.get("imageurl"):
+                v["imageUrl"] = v.pop("imageurl")
         return vehicles if vehicles else VEHICLES_FALLBACK
     except Exception as e:
         logger.warning("Could not read vehicles from sheet: %s", e)
@@ -1517,7 +1519,8 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
-    return {"vehicles": _fetch_vehicles_from_sheet()}
+    return {"vehicles": [v for v in _fetch_vehicles_from_sheet()
+                         if int(v.get("rate") or 0) > 0]}
 
 @app.post("/api/check-availability-batch")
 async def check_availability_batch(req: dict):

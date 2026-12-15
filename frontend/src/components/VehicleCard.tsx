@@ -1,7 +1,7 @@
 import type { Vehicle, PricingPackage } from '../types';
 import { Card, Badge } from './index';
 import { motion } from 'motion/react';
-import { Check } from 'lucide-react';
+import { Check, Car } from 'lucide-react';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -16,13 +16,15 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
       onSelect(vehicle);
     }
   };
+  const chips = [
+    vehicle.seats ? `${vehicle.seats} seats` : '',
+    vehicle.transmission || '',
+    vehicle.fuelType || '',
+    ...(vehicle.features || []),
+  ].filter(Boolean);
 
   return (
-    <motion.div
-      whileHover={{ y: -4, boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)' }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ duration: 0.2 }}
-    >
+    <motion.div whileTap={{ scale: 0.98 }} transition={{ duration: 0.2 }} style={{ height: '100%' }}>
       <Card
         className={`vehicle-card cursor-pointer transition-fast ${
           isSelected ? 'border-4 border-bau-yellow bg-bau-off-white' : ''
@@ -33,64 +35,46 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
         role="radio"
         aria-checked={isSelected}
         aria-label={`${vehicle.name} - Bds$${vehicle.rate} per day`}
+        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'stretch', height: '100%' }}
       >
-        {vehicle.imageUrl && (
-          <div
-            className="vehicle-image-container w-full rounded-md mb-md border-2 border-bau-black"
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '180px',
-              overflow: 'hidden',
-            }}
-          >
-            <motion.img
-              src={vehicle.imageUrl}
-              alt={`${vehicle.name} rental car`}
-              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'cover' }}
-              whileHover={{ scale: 1.05 }}
-              transition={{ duration: 0.3 }}
-            />
+        <div
+          className="vehicle-image-container rounded-md border-2 border-bau-black"
+          style={{
+            backgroundColor: 'var(--color-surface)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            width: '104px', minHeight: '84px', flexShrink: 0, overflow: 'hidden',
+          }}
+        >
+          {vehicle.imageUrl ? (
+            <img src={vehicle.imageUrl} alt={`${vehicle.name} rental car`}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          ) : (
+            <Car size={36} aria-hidden="true" />
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-2)' }}>
+            <h3 className="text-base font-bold text-uppercase" style={{ margin: 0 }}>{vehicle.name}</h3>
+            <p className="text-base font-bold text-bau-yellow-accessible" style={{ margin: 0, whiteSpace: 'nowrap' }}
+              aria-label={`${vehicle.rate} Barbados dollars per day`}>
+              Bds${vehicle.rate}<span className="text-xs font-normal text-bau-gray">/day</span>
+            </p>
           </div>
-        )}
-        {vehicle.icon && (
-          <div className="text-3xl text-center mb-md">{vehicle.icon}</div>
-      )}
-      
-      <h3 className="text-xl font-bold mb-xs text-uppercase">{vehicle.name}</h3>
-      
-      <p className="text-xl font-bold text-bau-yellow-accessible mb-md" aria-label={`${vehicle.rate} Barbados dollars per day`}>
-        Bds${vehicle.rate}
-        <span className="text-sm font-normal text-bau-gray">/day (BBD)</span>
-      </p>
-      
-      <p className="text-sm mb-md text-bau-gray">{vehicle.description}</p>
-      
-      <div className="grid grid-cols-2 gap-sm mb-md">
-        <div className="border-2 border-bau-black p-sm">
-          <p className="text-xs font-bold text-uppercase mb-xs">Seats</p>
-          <p className="text-lg font-bold">{vehicle.seats}</p>
+          {vehicle.description && (
+            <p className="text-xs text-bau-gray" style={{ margin: '2px 0 6px' }}>{vehicle.description}</p>
+          )}
+          <div className="flex flex-wrap" style={{ marginTop: '6px', gap: '4px' }}>
+            {chips.map((chip, idx) => (
+              <Badge key={idx} variant="secondary">{chip}</Badge>
+            ))}
+            {isSelected && (
+              <Badge variant="secondary">
+                <Check size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '2px' }} />Selected
+              </Badge>
+            )}
+          </div>
         </div>
-        <div className="border-2 border-bau-black p-sm">
-          <p className="text-xs font-bold text-uppercase mb-xs">Transmission</p>
-          <p className="text-sm font-semibold text-uppercase">{vehicle.transmission}</p>
-        </div>
-      </div>
-      
-      <div className="flex flex-wrap gap-sm">
-        {(vehicle.features || []).map((feature, idx) => (
-          <Badge key={idx} variant="secondary">{feature}</Badge>
-        ))}
-      </div>
-      
-      {isSelected && (
-        <div className="mt-md pt-md border-t-2 border-bau-black">
-          <p className="text-sm font-bold text-bau-yellow-accessible text-uppercase"><Check size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> Selected</p>
-        </div>
-      )}
-    </Card>
+      </Card>
     </motion.div>
   );
 }

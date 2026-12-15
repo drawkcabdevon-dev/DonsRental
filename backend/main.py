@@ -968,9 +968,11 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
             for key, default in _vehicle_defaults.items():
                 if key not in v or not v[key]:
                     v[key] = default
-            # Normalize fueltype → fuelType (sheet may use lowercase)
+            # Normalize lowercase sheet headers → frontend names
             if "fueltype" in v and "fuelType" not in v:
                 v["fuelType"] = v.pop("fueltype")
+            if v.get("imageurl"):
+                v["imageUrl"] = v.pop("imageurl")
         return vehicles if vehicles else VEHICLES_FALLBACK
     except Exception as e:
         logger.warning("Could not read vehicles from sheet: %s", e)
@@ -1517,7 +1519,8 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
-    return {"vehicles": _fetch_vehicles_from_sheet()}
+    return {"vehicles": [v for v in _fetch_vehicles_from_sheet()
+                         if int(v.get("rate") or 0) > 0]}
 
 @app.post("/api/check-availability-batch")
 async def check_availability_batch(req: dict):
@@ -1587,12 +1590,9 @@ async def check_availability(req: CheckAvailabilityRequest):
         vid = b.get("vehicleId", "") or b.get("vehicleid", "")
         if bp and br and vid == req.vehicleId:
             if _dates_overlap(pickup, return_d, bp, br):
-                conflicts.append({
-                    "type": "booking",
-                    "existingRef": b.get("bookingId", "") or b.get("bookingid", ""),
-                    "pickupDate": b.get("pickupDate", "") or b.get("pickupdate", ""),
-                    "returnDate": b.get("returnDate", "") or b.get("returndate", ""),
-                })
+                # Public endpoint: never expose booking ref, customer
+                # details or exact times — type only.
+                conflicts.append({"type": "booking"})
 
     # Check Google Calendar events (maintenance, blocked dates, etc.)
     cal_events = _fetch_calendar_events(req.pickupDate, req.returnDate)
@@ -1609,12 +1609,9 @@ async def check_availability(req: CheckAvailabilityRequest):
             ev_end = _parse_date(end.get('dateTime', '')[:10])
         
         if ev_start and ev_end and _dates_overlap(pickup, return_d, ev_start, ev_end):
-            conflicts.append({
-                "type": "calendar",
-                "summary": event.get('summary', 'Blocked'),
-                "start": start.get('date') or start.get('dateTime', ''),
-                "end": end.get('date') or end.get('dateTime', ''),
-            })
+            # Calendar summaries contain booking ref + customer name;
+            # never return them on this public endpoint.
+            conflicts.append({"type": "calendar"})
 
     return {
         "available": len(conflicts) == 0,
@@ -1691,8 +1688,7 @@ async def create_booking(req: BookingRequest):
             vid = b.get("vehicleId", "") or b.get("vehicleid", "")
             if bp and br and vid == req.vehicleId:
                 if _dates_overlap(pickup, return_d, bp, br):
-                    ref_id = b.get("bookingId", "") or b.get("bookingid", "")
-                    raise HTTPException(409, f"Vehicle not available for those dates. Conflict with booking {ref_id}.")
+                    raise HTTPException(409, "Those dates are booked — please choose different dates.")
 
     # Calculate cost server-side (never trust client pricing).
     # Days are 24-hour periods from pickup date+time: exactly 24h = 1 day.

@@ -769,9 +769,9 @@ h2:focus-visible {
 }
 
 .vehicle-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-3);
 }
 
 .section-heading {
@@ -3101,6 +3101,7 @@ h2:focus-visible {
 /* Vehicle card hover */
 .vehicle-card {
   transition: all 0.2s ease;
+  padding: var(--space-4);
 }
 
 .vehicle-card:hover {

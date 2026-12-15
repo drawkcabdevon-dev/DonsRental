@@ -587,14 +587,7 @@ def check_availability(vehicle_id: str, pickup_date: str, return_date: str) -> d
                     existing_re = _parse_date(obj.get('returndate', ''))
                     if existing_pu and existing_re:
                         if _dates_overlap(pu, re_d, existing_pu, existing_re):
-                            conflicts.append({
-                                'type': 'booking',
-                                'existing_booking': obj.get('bookingid', ''),
-                                'pickup': obj.get('pickupdate'),
-                                'return': obj.get('returndate'),
-                                'customer': obj.get('custname', ''),
-                                'status': obj.get('status', obj.get('bookingstatus', 'Confirmed')),
-                            })
+                            conflicts.append({'type': 'booking'})  # no customer/ref details
         else:
             lookup_failures.append('sheets')
     except Exception as e:
@@ -626,12 +619,7 @@ def check_availability(vehicle_id: str, pickup_date: str, return_date: str) -> d
                 ev_start = _parse_date(start.get('dateTime', '')[:10])
                 ev_end = _parse_date(end.get('dateTime', '')[:10])
             if ev_start and ev_end and _dates_overlap(pu, re_d, ev_start, ev_end):
-                conflicts.append({
-                    'type': 'calendar',
-                    'summary': event.get('summary', 'Blocked'),
-                    'start': start.get('date') or start.get('dateTime', ''),
-                    'end': end.get('date') or end.get('dateTime', ''),
-                })
+                conflicts.append({'type': 'calendar'})  # summary contains customer details
     except Exception as e:
         logging.error(f'Calendar availability check: {e}')
         lookup_failures.append('calendar')

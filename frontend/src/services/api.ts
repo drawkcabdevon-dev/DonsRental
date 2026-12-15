@@ -103,7 +103,7 @@ export const api = {
   },
 
   // Check availability
-  async checkAvailability(pickupDate: string, returnDate: string, vehicleId: string = 'v1', signal?: AbortSignal): Promise<{ available: boolean; conflicts: any[] }> {
+  async checkAvailability(pickupDate: string, returnDate: string, vehicleId: string = 'v1', signal?: AbortSignal): Promise<{ available: boolean; conflicts: { type: string }[] }> {
     const response = await fetchWithTimeout(`${API_BASE}/check-availability`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

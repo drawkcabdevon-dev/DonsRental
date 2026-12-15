@@ -48,6 +48,8 @@ export function AdminDashboard() {
   const [toggling, setToggling] = useState<string|null>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const googleInitRef = useRef(false);
+  const [gisError, setGisError] = useState('');
+  const [gisRetry, setGisRetry] = useState(0);
 
   const handleGoogleCredential = useCallback(async (response: { credential?: string }) => {
     if (!response.credential) {
@@ -78,38 +80,62 @@ export function AdminDashboard() {
     }
   }, []);
 
-  // Initialize Google Sign-In for admin — poll until the GIS script loads
+  // Initialize Google Sign-In only once the login screen (and its button
+  // container) is actually rendered. Previously this ran during the session
+  // check, when googleBtnRef was still null; GIS loaded, the interval
+  // cleared, and no button ever rendered (blank login, refresh roulette).
   useEffect(() => {
-    if (authenticated) return;
+    if (authenticated || checkingSession || loading) return;
+    let cancelled = false;
     let attempts = 0;
-    const MAX_ATTEMPTS = 50;
-    const interval = setInterval(() => {
-      attempts++;
-      if (typeof window.google === 'undefined') {
-        if (attempts >= MAX_ATTEMPTS) clearInterval(interval);
-        return;
-      }
-      clearInterval(interval);
-      googleInitRef.current = true;
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCredential,
-        auto_select: false,
-        cancel_on_tap_outside: true,
-      });
-      if (googleBtnRef.current) {
+    const render = () => {
+      if (cancelled || !googleBtnRef.current || typeof window.google === 'undefined') return false;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: handleGoogleCredential,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
         googleBtnRef.current.innerHTML = '';
         window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          width: 300,
+          theme: 'outline', size: 'large', text: 'signin_with',
+          shape: 'rectangular', width: 300,
         });
+        googleInitRef.current = true;
+        // GIS renders an iframe; if the origin is not authorized for this
+        // client ID it stays blank, so verify something actually appeared.
+        setTimeout(() => {
+          if (!cancelled && googleBtnRef.current && googleBtnRef.current.childElementCount === 0) {
+            setGisError(`Google sign-in did not load on ${window.location.origin}. This origin may not be authorized for the Google client, or the script was blocked. Try the live admin at rentals.onlineverywhere.com/admin, or tap retry.`);
+          }
+        }, 4000);
+        return true;
+      } catch {
+        if (!cancelled) setGisError('Google sign-in failed to initialize. Tap retry, or use rentals.onlineverywhere.com/admin.');
+        return true;
+      }
+    };
+    if (render()) return;
+    // Script tag is in index.html (async/defer); load it ourselves if absent/blocked.
+    if (!document.querySelector('script[src="https://accounts.google.com/gsi/client"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onerror = () => { if (!cancelled) setGisError('Could not load Google sign-in script. Check connection/ad-blocker, then tap retry.'); };
+      document.head.appendChild(script);
+    }
+    const interval = setInterval(() => {
+      attempts++;
+      if (render() || attempts >= 75) {
+        clearInterval(interval);
+        if (attempts >= 75 && !googleInitRef.current && !cancelled) {
+          setGisError('Google sign-in script did not load in time. Tap retry, or use rentals.onlineverywhere.com/admin.');
+        }
       }
     }, 200);
-    return () => clearInterval(interval);
-  }, [handleGoogleCredential, authenticated]);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [handleGoogleCredential, authenticated, checkingSession, loading, gisRetry]);
 
   const fetchBookings = async () => {
     setLoading(true);
@@ -262,8 +288,14 @@ export function AdminDashboard() {
               <Spinner message="Verifying credentials..." />
             </div>
           ) : (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <div ref={googleBtnRef} />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <div ref={googleBtnRef} style={{ minHeight: 44 }} />
+              {gisError && (
+                <>
+                  <Alert type="error">{gisError}</Alert>
+                  <Button variant="outline" onClick={() => { setGisError(''); googleInitRef.current = false; setGisRetry((n) => n + 1); }}>Retry Google sign-in</Button>
+                </>
+              )}
             </div>
           )}
           <p style={{ textAlign: 'center', marginTop: 'var(--space-6)', fontSize: 'var(--font-size-xs)', color: 'var(--color-medium-gray)' }}>

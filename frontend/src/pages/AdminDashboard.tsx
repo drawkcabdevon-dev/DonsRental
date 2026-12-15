@@ -21,6 +21,7 @@ interface Booking {
   licenseExpiry: string;
   licenseIssuer: string;
   licenseClass: string;
+  licensePhotoUrl?: string;
   paymentMethod: string;
   totalDays: number;
   totalCost: number;
@@ -46,6 +47,7 @@ export function AdminDashboard() {
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [inquiries, setInquiries] = useState<OwnerInquiry[]>([]);
   const [toggling, setToggling] = useState<string|null>(null);
+  const [adminTab, setAdminTab] = useState<'bookings'|'inquiries'>('bookings');
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const googleInitRef = useRef(false);
   const [gisError, setGisError] = useState('');
@@ -320,7 +322,7 @@ export function AdminDashboard() {
             <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-medium-gray)', marginLeft: 'var(--space-2)' }}>{adminEmail}</span>
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-            <Button variant="outline" onClick={fetchBookings} isLoading={loading} style={{ borderColor: 'var(--color-yellow)', color: 'var(--color-yellow)' }}>
+            <Button variant="outline" onClick={() => { fetchBookings(); fetchInquiries(); }} isLoading={loading} style={{ borderColor: 'var(--color-yellow)', color: 'var(--color-yellow)' }}>
               Refresh
             </Button>
             <Button variant="outline" onClick={handleLogout} style={{ borderColor: 'rgba(255,255,255,0.3)', color: 'white' }}>
@@ -358,27 +360,51 @@ export function AdminDashboard() {
         </div>
 
 
-        {/* Owner Inquiries */}
-        <div style={{ backgroundColor:'var(--color-surface)', border:'3px solid var(--color-charcoal)', marginBottom:'var(--space-8)', padding:'var(--space-5)' }}>
-          <h2 style={{fontSize:'var(--font-size-lg)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',marginTop:0}}>Owner Inquiries ({inquiries.length})</h2>
-          {inquiries.length===0 ? <p style={{color:'var(--color-dark-gray)'}}>No owner inquiries yet.</p> : inquiries.map(q=>(
-            <div key={q.inquiryId} style={{borderTop:'2px solid var(--color-charcoal)',padding:'var(--space-4) 0',display:'flex',gap:'var(--space-4)',flexWrap:'wrap',justifyContent:'space-between'}}>
-              <div style={{display:'flex',gap:'var(--space-3)',flexWrap:'wrap'}}>
-                {(q.photos||[]).slice(0,4).map((src,i)=><img key={i} src={src} alt="Vehicle" style={{width:96,height:72,objectFit:'cover',border:'2px solid var(--color-charcoal)'}} />)}
+        {/* Sub-tabs: Bookings / Owner Inquiries */}
+        <div role="tablist" aria-label="Admin sections" style={{display:'flex',gap:0,marginBottom:'var(--space-6)',border:'3px solid var(--color-charcoal)',width:'fit-content',maxWidth:'100%',flexWrap:'wrap'}}>
+          {([['bookings',`Bookings (${bookings.length})`],['inquiries',`Owner Inquiries (${inquiries.length})`]] as const).map(([key,label])=>(
+            <button key={key} role="tab" aria-selected={adminTab===key} onClick={()=>setAdminTab(key)}
+              style={{padding:'var(--space-3) var(--space-6)',border:'none',cursor:'pointer',fontFamily:'inherit',fontSize:'var(--font-size-sm)',fontWeight:'var(--font-weight-extrabold)',textTransform:'uppercase',letterSpacing:'0.04em',backgroundColor:adminTab===key?'var(--color-black)':'var(--color-surface)',color:adminTab===key?'var(--color-yellow)':'var(--color-charcoal)'}}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {adminTab === 'inquiries' && (
+        <div style={{ backgroundColor:'var(--color-surface)', border:'3px solid var(--color-charcoal)', overflow:'hidden' }}>
+          <div style={{ padding:'var(--space-4) var(--space-6)', borderBottom:'3px solid var(--color-charcoal)' }}>
+            <h2 style={{fontSize:'var(--font-size-lg)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',margin:0}}>Owner Inquiries ({inquiries.length})</h2>
+          </div>
+          {inquiries.length===0 ? <p style={{color:'var(--color-dark-gray)',padding:'var(--space-6)'}}>No owner inquiries yet.</p> : inquiries.map((q,i)=>{
+            const listed=['Accepted','Listed'].includes(q.status);
+            const busy=toggling===q.inquiryId;
+            return (
+            <div key={q.inquiryId} style={{borderTop:i?'2px solid var(--color-charcoal)':'none',padding:'var(--space-4) var(--space-6)',display:'flex',gap:'var(--space-4)',flexWrap:'wrap',justifyContent:'space-between',alignItems:'flex-start',backgroundColor:i%2?'var(--color-background)':'var(--color-surface)'}}>
+              <div style={{display:'flex',gap:'var(--space-4)',flexWrap:'wrap',minWidth:0}}>
+                {(q.photos||[]).slice(0,4).map((src,pi)=><a key={pi} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Vehicle" style={{width:112,height:84,objectFit:'cover',border:'2px solid var(--color-charcoal)',display:'block'}} /></a>)}
                 <div>
                   <div style={{fontWeight:'var(--font-weight-extrabold)'}}>{q.year} {q.make} {q.model} — {q.registration}</div>
                   <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)'}}>{q.inquiryId} · {q.ownerName} · {q.phone} {q.email}</div>
-                  <div style={{fontSize:'var(--font-size-sm)'}}>{q.location} · {q.dailyRate?`Bds$${q.dailyRate}/day`:'Rate not stated'} · <strong>{q.status||'New'}</strong></div>
-                  {q.notes && <div style={{fontSize:'var(--font-size-sm)'}}>{q.notes}</div>}
+                  <div style={{fontSize:'var(--font-size-sm)'}}>{q.location} · {q.dailyRate?`Bds$${q.dailyRate}/day`:'Rate not stated'}</div>
+                  {q.notes && <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)',maxWidth:520}}>{q.notes}</div>}
                 </div>
               </div>
-              <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',fontSize:'var(--font-size-xs)'}}>
-                Listed
-                <input type="checkbox" disabled={toggling===q.inquiryId} checked={['Accepted','Listed'].includes(q.status)} onChange={e=>setInquiryStatus(q.inquiryId, e.target.checked?'Listed':'Rejected')} style={{width:22,height:22}} />
-              </label>
-            </div>))}
+              <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'var(--space-2)'}}>
+                <span style={{padding:'2px 10px',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',border:'2px solid',borderColor:listed?'var(--color-success)':'var(--color-medium-gray)',color:listed?'var(--color-success)':'var(--color-dark-gray)'}}>{q.status||'New'}</span>
+                <button type="button" role="switch" aria-checked={listed} aria-label={`Listed on site: ${q.year} ${q.make} ${q.model}`} disabled={busy}
+                  onClick={()=>setInquiryStatus(q.inquiryId, listed?'Rejected':'Listed')}
+                  style={{display:'inline-flex',alignItems:'center',gap:10,background:'none',border:'none',cursor:busy?'wait':'pointer',padding:0,opacity:busy?0.55:1,fontFamily:'inherit'}}>
+                  <span style={{fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase'}}>{busy?'Updating…':listed?'Listed':'Not listed'}</span>
+                  <span style={{width:52,height:28,borderRadius:999,border:'2px solid var(--color-charcoal)',backgroundColor:listed?'var(--color-success)':'var(--color-background)',position:'relative',flexShrink:0,transition:'background-color .15s'}}>
+                    <span style={{position:'absolute',top:2,left:listed?26:2,width:20,height:20,borderRadius:'50%',backgroundColor:'var(--color-surface)',border:'2px solid var(--color-charcoal)',transition:'left .15s'}} />
+                  </span>
+                </button>
+              </div>
+            </div>);})}
         </div>
+        )}
         {/* Bookings Table */}
+        {adminTab === 'bookings' && (
         <div style={{ backgroundColor: 'var(--color-surface)', border: '3px solid var(--color-charcoal)', overflow: 'hidden' }}>
           <div style={{ padding: 'var(--space-4) var(--space-6)', borderBottom: '3px solid var(--color-charcoal)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
             <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-bold)', textTransform: 'uppercase', margin: 0 }}>
@@ -440,7 +466,10 @@ export function AdminDashboard() {
                         {booking.bookingId}
                       </td>
                       <td style={{ padding: 'var(--space-3) var(--space-4)' }}>
-                        <div style={{ fontWeight: 'var(--font-weight-semibold)' }}>{booking.customerName}</div>
+                        <div style={{ display:'flex', alignItems:'center', gap:'var(--space-3)' }}>
+                          {booking.licensePhotoUrl && <img src={booking.licensePhotoUrl} alt="Licence" style={{width:44,height:32,objectFit:'cover',border:'2px solid var(--color-charcoal)',flexShrink:0}} />}
+                          <div style={{ fontWeight: 'var(--font-weight-semibold)' }}>{booking.customerName}</div>
+                        </div>
                         <div style={{ color: 'var(--color-dark-gray)', fontSize: 'var(--font-size-xs)' }}>{booking.customerEmail}</div>
                       </td>
                       <td style={{ padding: 'var(--space-3) var(--space-4)', textTransform: 'uppercase', fontWeight: 'var(--font-weight-semibold)' }}>{booking.vehicleId}</td>
@@ -490,6 +519,7 @@ export function AdminDashboard() {
             </div>
           )}
         </div>
+        )}
       </main>
 
       {/* Detail Modal */}
@@ -628,6 +658,13 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
+                {selectedBooking.licensePhotoUrl ? (
+                  <a href={selectedBooking.licensePhotoUrl} target="_blank" rel="noreferrer" style={{display:'block',marginTop:'var(--space-3)'}}>
+                    <img src={selectedBooking.licensePhotoUrl} alt={`Licence photo for ${selectedBooking.customerName}`} style={{width:'100%',maxHeight:320,objectFit:'contain',border:'2px solid var(--color-charcoal)',backgroundColor:'var(--color-background)'}} />
+                  </a>
+                ) : (
+                  <p style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)',marginTop:'var(--space-3)'}}>No licence photo on file for this booking.</p>
+                )}
               </div>
 
               {/* Booked */}

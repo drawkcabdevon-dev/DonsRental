@@ -1789,7 +1789,7 @@ def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
                 "\n".join(req.photoUrls), "\n".join(req.photoPaths)]]
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P',
-            valueInputOption='USER_ENTERED', body={'values': row},
+            valueInputOption='RAW', body={'values': row},
         ).execute()
         logger.info("Owner inquiry %s written to Google Sheet", ref)
         return True
@@ -1983,6 +1983,27 @@ async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusReq
         return {"success":True,"inquiryId":inquiry_id,"status":status,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent}
     raise HTTPException(404, "Inquiry not found")
 
+def _fresh_license_photo_url(stored: str) -> str:
+    """Re-sign a stored licence photo (signed URL or bare GCS path).
+
+    Stored signed URLs expire in 7 days; the object path inside them is
+    permanent, so derive it and mint a fresh admin-only signed URL.
+    """
+    v = (stored or "").strip()
+    if not v:
+        return ""
+    path = ""
+    if v.startswith("https://storage.googleapis.com/"):
+        rest = v.split("storage.googleapis.com/", 1)[1].split("?", 1)[0]
+        parts = rest.split("/", 1)
+        if len(parts) == 2 and parts[0] == GCS_BUCKET:
+            path = parts[1]
+    elif "/" in v and not v.startswith("http"):
+        path = v
+    if not path or ".." in path:
+        return ""
+    return _signed_photo_url(path)
+
 @app.get("/api/bookings")
 async def list_bookings(request: Request, key: str = ""):
     """List all bookings — admin only (requires ?key=... or valid session cookie)"""
@@ -1990,7 +2011,11 @@ async def list_bookings(request: Request, key: str = ""):
     session_email = _get_admin_email_from_cookie(request)
     if key != ADMIN_KEY and not session_email:
         raise HTTPException(403, "Forbidden")
-    return {"bookings": _fetch_bookings_from_sheet()}
+    bookings = _fetch_bookings_from_sheet()
+    for b in bookings:
+        b["licensePhotoUrl"] = _fresh_license_photo_url(
+            b.get("licensePhotoUrl") or b.get("licensephotourl") or "")
+    return {"bookings": bookings}
 
 @app.get("/api/bookings/mine")
 async def list_my_bookings(email: str = ""):

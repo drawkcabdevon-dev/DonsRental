@@ -13,6 +13,7 @@ export interface OwnerInquiry {
   ownerName: string; phone: string; email: string; make: string; model: string;
   year: number; registration: string; location: string;
   dailyRate: number | null; notes: string; photoCount: number;
+  photoUrls: string[]; photoPaths: string[];
 }
 
 const AVAILABILITY_TIMEOUT_MS = 10000;
@@ -160,6 +161,21 @@ export const api = {
     }
     const data = await response.json();
     return data.url || '';
+  },
+
+  // Upload an owner vehicle photo to GCS; returns signed URL + permanent path
+  async uploadVehiclePhoto(imageData: string): Promise<{ url: string; path: string }> {
+    const response = await fetch(`${API_BASE}/upload-vehicle-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: imageData }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Photo upload failed' }));
+      throw new Error(error.detail || 'Photo upload failed');
+    }
+    const data = await response.json();
+    return { url: data.url || '', path: data.path || '' };
   },
 
   // Chat with the booking agent

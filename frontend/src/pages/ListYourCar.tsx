@@ -4,8 +4,8 @@ import '../styles/list-your-car.css';
 import { api } from '../services/api';
 
 /* Marketplace — list-your-car landing + owner intake. Submissions POST to
- * /api/owner-inquiries (sheet + email to Devon). Photos are deferred:
- * selected locally for preview only, not uploaded. Car lists only after
+ * /api/owner-inquiries (sheet + email to Devon). Vehicle photos (max 8)
+ * upload to GCS first; their URLs/paths ride with the inquiry. Car lists only after
  * Devon reviews and confirms with the owner. */
 
 const COMMISSION_RATE = 0.2;
@@ -60,6 +60,24 @@ function validate(fields: IntakeFields): FieldErrors {
   return errors;
 }
 
+// Convert any browser-decodable image to a bounded JPEG data URL, matching
+// the backend's JPEG-only / 5MB upload contract.
+async function fileToJpegDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error(`"${file.name}" could not be read as a photo. Try a JPG or PNG.`);
+  });
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Photo upload is not supported in this browser.');
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
 export function ListYourCar() {
   const [fields, setFields] = useState<IntakeFields>(EMPTY_FIELDS);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -79,12 +97,18 @@ export function ListYourCar() {
   const setField = (key: keyof IntakeFields) => (
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
+    if (status === 'sent' || status === 'sending') return;
     setFields((prev) => ({ ...prev, [key]: event.target.value }));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
     setStatus('idle');
   };
 
   const onPhotos = (event: ChangeEvent<HTMLInputElement>) => {
+    if (status === 'sent' || status === 'sending') return;
     const picked = Array.from(event.target.files ?? []).filter((file) => file.type.startsWith('image/'));
     setPhotos(picked.slice(0, 8));
     setStatus('idle');
@@ -92,6 +116,7 @@ export function ListYourCar() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (status === 'sending' || status === 'sent') return;
     const nextErrors = validate(fields);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -102,6 +127,10 @@ export function ListYourCar() {
     setStatus('sending');
     setStatusMessage('');
     try {
+      const uploaded: { url: string; path: string }[] = [];
+      for (const photo of photos) {
+        uploaded.push(await api.uploadVehiclePhoto(await fileToJpegDataUrl(photo)));
+      }
       const result = await api.submitOwnerInquiry({
         ownerName: fields.ownerName.trim(),
         phone: fields.phone.trim(),
@@ -113,10 +142,12 @@ export function ListYourCar() {
         location: fields.location.trim(),
         dailyRate: fields.dailyRate.trim() ? Number(fields.dailyRate) : null,
         notes: fields.notes.trim(),
-        photoCount: photos.length,
+        photoCount: uploaded.length,
+        photoUrls: uploaded.map((u) => u.url),
+        photoPaths: uploaded.map((u) => u.path),
       });
       setStatus('sent');
-      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). Devon will review your car and call you. Nothing is listed until he confirms with you. Photos are not uploaded yet; Devon will ask for them on the call.`);
+      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). Devon will review your car and call you. Nothing is listed until he confirms with you.${uploaded.length ? ` ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} uploaded.` : ''}`);
     } catch (err) {
       setStatus('error');
       setStatusMessage(err instanceof Error ? err.message : 'Submission failed. Please try again.');
@@ -217,7 +248,7 @@ export function ListYourCar() {
         </p>
 
         <form className="lyc-form" onSubmit={onSubmit} noValidate>
-          {Object.keys(errors).length > 0 && (
+          {Object.values(errors).some(Boolean) && (
             <p className="lyc-error-summary" role="alert" tabIndex={-1} ref={errorSummaryRef}>
               A few details are missing below — nothing has been sent yet.
             </p>
@@ -306,8 +337,8 @@ export function ListYourCar() {
                   aria-describedby="lyc-photos-hint"
                 />
                 <p className="lyc-hint" id="lyc-photos-hint">
-                  Pick them now to check them over — photos are not uploaded with this form yet.
-                  Devon will ask you for them on the follow-up call.
+                  Up to 8 photos. They upload when you submit, so Devon can see the car
+                  before he calls you.
                 </p>
                 {photoPreviews.length > 0 && (
                   <ul className="lyc-photo-list">
@@ -333,8 +364,8 @@ export function ListYourCar() {
             </div>
           </fieldset>
 
-          <button className="lyc-submit" type="submit" disabled={status === 'sending'}>
-            {status === 'sending' ? 'Submitting…' : 'Submit your details'}
+          <button className="lyc-submit" type="submit" disabled={status === 'sending' || status === 'sent'}>
+            {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
           </button>
           <p className="lyc-submit-note">
             Submitting sends your details to Don&rsquo;s Rental for review. It does not list

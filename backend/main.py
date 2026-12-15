@@ -1932,6 +1932,29 @@ def _fetch_owner_inquiries() -> list[dict]:
         out.append(o)
     return out[::-1]
 
+
+def _vehicles_sheet_id(svc):
+    meta=svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+    for sh in meta.get('sheets',[]):
+        if sh['properties']['title']=='Vehicles':
+            return sh['properties']['sheetId']
+    return None
+
+def _delete_vehicle_rows(svc, vehicle_id: str, keep_first: bool=False) -> int:
+    """Delete Vehicles rows for vehicle_id (all, or all but first). Idempotent."""
+    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
+    hits=[i for i,row in enumerate(vrows[1:],start=1) if row and row[0]==vehicle_id]  # 0-based sheet indices
+    if keep_first:
+        hits=hits[1:]
+    if not hits:
+        return 0
+    sheet_id=_vehicles_sheet_id(svc)
+    if sheet_id is None:
+        return 0
+    requests=[{'deleteDimension':{'range':{'sheetId':sheet_id,'dimension':'ROWS','startIndex':i,'endIndex':i+1}}} for i in sorted(hits,reverse=True)]
+    svc.spreadsheets().batchUpdate(spreadsheetId=SPREADSHEET_ID, body={'requests':requests}).execute()
+    return len(hits)
+
 class OwnerInquiryStatusRequest(BaseModel):
     status: str
 
@@ -1955,12 +1978,12 @@ async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusReq
         o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
         if o.get('inquiryId')!=inquiry_id: continue
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[[status]]}).execute()
-        vehicle_id=None
+        vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
+        was_listed=o.get('status') in {"Accepted","Listed"}
         if status in {"Accepted","Listed"}:
             # Upsert into Vehicles tab (fleet source, A:G) without touching v1
             vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
             vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
-            vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
             paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
             image=_signed_photo_url(paths[0]) if paths else ''
             vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
@@ -1972,11 +1995,15 @@ async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusReq
                 svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
             else:
                 svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
+            _delete_vehicle_rows(svc, vehicle_id, keep_first=True)
             if status=="Accepted":
                 svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[['Listed']]}).execute()
                 status="Listed"
+        else:
+            # Toggle off / rejected / new: remove from public fleet entirely.
+            _delete_vehicle_rows(svc, vehicle_id)
         email_sent=False
-        if status=="Listed" and o.get('email'):
+        if status=="Listed" and not was_listed and o.get('email'):
             subj=f"Your car is listed on Don's Rental ({inquiry_id})"
             body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been accepted and listed on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
             email_sent=_send_gmail(o['email'], subj, body.replace(chr(10),"<br>"), body)

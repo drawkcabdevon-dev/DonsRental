@@ -19,6 +19,7 @@ import TermsAndConditions from './pages/TermsAndConditions';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { LandingPage } from './pages/LandingPage';
+import { ListYourCar } from './pages/ListYourCar';
 import { useStepTransition } from './hooks/useAnimations';
 import { useRouteHead } from './hooks/useRouteHead';
 import { Check, X, AlertTriangle, MessageSquare, Calendar, Car, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
@@ -668,6 +669,7 @@ function App() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/terms" element={<TermsAndConditions />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/list-your-car" element={<ListYourCar />} />
           <Route path="/" element={
             <LandingPage
               onBookNow={() => navigate('/book')}
@@ -1128,6 +1130,8 @@ function App() {
             <a href="/terms">Terms &amp; Conditions</a>
             {' | '}
             <a href="/privacy">Privacy Policy</a>
+            {' | '}
+            <Link to="/list-your-car">List your car</Link>
             {' | '}
             <a href="mailto:bookings@onlineverywhere.com">bookings@onlineverywhere.com</a>
             {' | '}

@@ -1,0 +1,423 @@
+/* Marketplace Slice 1 — List your car.
+   Brand: Don's Rental Bauhaus neo-brutalist tokens (variables.css):
+   yellow #FFCC00, black, light gray ground, Space Grotesk, sharp corners,
+   2px borders. No gradients, no icon tiles, no badge pills. */
+
+.lyc-page {
+  --lyc-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  background: var(--color-light-gray);
+  color: var(--color-black);
+  font-family: var(--font-sans);
+}
+
+.lyc-page :focus-visible {
+  outline: 3px solid var(--color-black);
+  outline-offset: 2px;
+}
+
+/* ── Hero ─────────────────────────────────────────── */
+.lyc-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: var(--space-10);
+  align-items: center;
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-6) var(--space-12);
+}
+
+.lyc-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-yellow-accessible);
+  margin-bottom: var(--space-4);
+}
+
+.lyc-hero h1 {
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: var(--letter-spacing-tight);
+  text-wrap: balance;
+  margin-bottom: var(--space-6);
+}
+
+.lyc-lede {
+  font-size: var(--font-size-lg);
+  line-height: 1.55;
+  color: var(--color-charcoal);
+  max-width: 34rem;
+  margin-bottom: var(--space-8);
+  text-wrap: pretty;
+}
+
+.lyc-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: var(--space-3) var(--space-8);
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border: var(--border-normal) solid var(--color-black);
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: transform 140ms var(--lyc-ease-out), background-color 140ms ease;
+}
+
+.lyc-cta:hover {
+  background: var(--color-yellow-dark);
+}
+
+.lyc-cta:active {
+  transform: scale(0.96);
+}
+
+.lyc-hero-note {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-medium-gray);
+  max-width: 30rem;
+}
+
+.lyc-hero-photo {
+  margin: 0;
+}
+
+.lyc-hero-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 10 / 7;
+  object-fit: cover;
+  border: var(--border-normal) solid var(--color-black);
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
+}
+
+.lyc-hero-photo figcaption {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-medium-gray);
+}
+
+/* ── How it works ─────────────────────────────────── */
+.lyc-how,
+.lyc-form-section {
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-6);
+}
+
+.lyc-how h2,
+.lyc-form-section h2 {
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: var(--letter-spacing-tight);
+  text-wrap: balance;
+  margin-bottom: var(--space-8);
+}
+
+.lyc-steps {
+  list-style: none;
+  counter-reset: lyc-step;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin-bottom: var(--space-10);
+}
+
+.lyc-steps li {
+  counter-increment: lyc-step;
+  border-top: var(--border-thick) solid var(--color-black);
+  padding-top: var(--space-4);
+}
+
+.lyc-steps li::before {
+  content: counter(lyc-step);
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  color: var(--color-yellow-accessible);
+  margin-bottom: var(--space-2);
+}
+
+.lyc-steps h3,
+.lyc-money h3 {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.lyc-steps p,
+.lyc-money p {
+  line-height: 1.55;
+  color: var(--color-charcoal);
+  text-wrap: pretty;
+}
+
+.lyc-money {
+  background: var(--color-black);
+  color: var(--color-white);
+  padding: var(--space-8);
+  max-width: 46rem;
+}
+
+.lyc-money p {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.lyc-money strong {
+  color: var(--color-yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Form ─────────────────────────────────────────── */
+.lyc-form-section {
+  padding-bottom: var(--space-20);
+}
+
+.lyc-form-intro {
+  font-size: var(--font-size-base);
+  line-height: 1.55;
+  color: var(--color-charcoal);
+  max-width: 42rem;
+  margin-bottom: var(--space-8);
+  scroll-margin-top: var(--space-8);
+}
+
+.lyc-form {
+  background: var(--color-white);
+  border: var(--border-normal) solid var(--color-black);
+  padding: var(--space-8);
+  max-width: 56rem;
+}
+
+.lyc-form fieldset {
+  border: none;
+  margin-bottom: var(--space-8);
+}
+
+.lyc-form legend {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: var(--space-4);
+}
+
+.lyc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-6);
+}
+
+.lyc-field-wide {
+  grid-column: 1 / -1;
+}
+
+.lyc-field label {
+  display: block;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.lyc-optional {
+  font-weight: 400;
+  color: var(--color-medium-gray);
+}
+
+.lyc-field input,
+.lyc-field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-light-gray);
+  border: var(--border-normal) solid var(--color-black);
+  border-radius: var(--radius-0);
+  font: inherit;
+  font-size: var(--font-size-base);
+  color: var(--color-black);
+  touch-action: manipulation;
+}
+
+.lyc-field textarea {
+  min-height: 0;
+  resize: vertical;
+}
+
+.lyc-field input:focus,
+.lyc-field textarea:focus {
+  background: var(--color-white);
+  outline: 3px solid var(--color-yellow);
+  outline-offset: 0;
+}
+
+.lyc-field input[aria-invalid='true'],
+.lyc-field textarea[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.lyc-error {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-error);
+}
+
+.lyc-error-summary {
+  border: var(--border-normal) solid var(--color-error);
+  background: #fef2f2;
+  color: var(--color-error);
+  font-weight: 600;
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.lyc-hint {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-medium-gray);
+  line-height: 1.45;
+}
+
+.lyc-hint strong {
+  color: var(--color-black);
+  font-variant-numeric: tabular-nums;
+}
+
+.lyc-photo-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.lyc-photo-list li {
+  width: 96px;
+}
+
+.lyc-photo-list img {
+  display: block;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border: var(--border-normal) solid var(--color-black);
+}
+
+.lyc-photo-list span {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--color-medium-gray);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lyc-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-10);
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border: var(--border-normal) solid var(--color-black);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: transform 140ms var(--lyc-ease-out), background-color 140ms ease;
+}
+
+.lyc-submit:hover {
+  background: var(--color-yellow-dark);
+}
+
+.lyc-submit:active {
+  transform: scale(0.96);
+}
+
+.lyc-submit-note {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-medium-gray);
+  line-height: 1.5;
+}
+
+.lyc-submit-note a,
+.lyc-back a {
+  color: var(--color-black);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.lyc-handoff {
+  margin-top: var(--space-6);
+  border: var(--border-normal) solid var(--color-black);
+  background: var(--color-light-gray);
+  padding: var(--space-4);
+  line-height: 1.55;
+}
+
+.lyc-back {
+  margin-top: var(--space-8);
+  color: var(--color-medium-gray);
+}
+
+/* ── Narrow screens ───────────────────────────────── */
+@media (max-width: 860px) {
+  .lyc-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: var(--space-10);
+  }
+
+  .lyc-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+@media (max-width: 620px) {
+  .lyc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lyc-form {
+    padding: var(--space-6) var(--space-5);
+  }
+
+  .lyc-submit,
+  .lyc-cta {
+    width: 100%;
+  }
+
+  .lyc-money {
+    padding: var(--space-6) var(--space-5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyc-cta,
+  .lyc-submit {
+    transition: none;
+  }
+
+  .lyc-cta:active,
+  .lyc-submit:active {
+    transform: none;
+  }
+}

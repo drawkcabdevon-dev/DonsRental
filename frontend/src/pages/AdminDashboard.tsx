@@ -80,9 +80,9 @@ export function AdminDashboard() {
 
   // Initialize Google Sign-In for admin — poll until the GIS script loads
   useEffect(() => {
-    if (authenticated || googleInitRef.current) return;
+    if (authenticated) return;
     let attempts = 0;
-    const MAX_ATTEMPTS = 15;
+    const MAX_ATTEMPTS = 50;
     const interval = setInterval(() => {
       attempts++;
       if (typeof window.google === 'undefined') {
@@ -178,7 +178,7 @@ export function AdminDashboard() {
     await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
     setAuthenticated(false);
     setBookings([]);
-    setAdminEmail('');
+    setAdminEmail(''); googleInitRef.current=false;
     if (typeof window.google !== 'undefined') {
       window.google.accounts.id.disableAutoSelect();
     }

@@ -58,8 +58,11 @@ COMPANY_NAME = os.environ.get("COMPANY_NAME", "Don's Rental")
 COMPANY_PHONE = os.environ.get("COMPANY_PHONE", "+1 (246) 268-2842")
 _SESSION_SECRET = os.environ.get("SESSION_SECRET")
 if not _SESSION_SECRET:
-    _SESSION_SECRET = os.urandom(32).hex()
-    logger.warning("SESSION_SECRET is not configured; sessions will reset when this instance restarts")
+    # Stable fallback so sessions survive restarts / multiple Cloud Run instances.
+    # Random-per-instance secret caused intermittent admin 403s. Set SESSION_SECRET in Cloud Run for best practice.
+    _seed = os.environ.get("ADMIN_KEY") or GOOGLE_SHEETS_CREDENTIALS or OWNER_EMAIL
+    _SESSION_SECRET = hashlib.sha256(("donsrental-session:"+_seed).encode()).hexdigest()
+    logger.warning("SESSION_SECRET not configured; using stable derived fallback")
 
 app = FastAPI(title="Don's Rental Backend")
 
@@ -1972,7 +1975,12 @@ async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusReq
             if status=="Accepted":
                 svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[['Listed']]}).execute()
                 status="Listed"
-        return {"success":True,"inquiryId":inquiry_id,"status":status,"vehicleId":vehicle_id}
+        email_sent=False
+        if status=="Listed" and o.get('email'):
+            subj=f"Your car is listed on Don's Rental ({inquiry_id})"
+            body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been accepted and listed on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
+            email_sent=_send_gmail(o['email'], subj, body.replace(chr(10),"<br>"), body)
+        return {"success":True,"inquiryId":inquiry_id,"status":status,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent}
     raise HTTPException(404, "Inquiry not found")
 
 @app.get("/api/bookings")

@@ -382,10 +382,7 @@ function App() {
           if (result.available) {
             setDateAvailability({ available: true, loading: false, message: 'Dates are available' });
           } else {
-            const conflict = result.conflicts?.[0];
-            const msg = conflict
-              ? `${conflict.summary || 'Booked'} — ${conflict.start || ''} to ${conflict.end || ''}`
-              : 'These dates are not available';
+            const msg = 'Those dates are booked — please choose different dates.';
             setDateAvailability({ available: false, loading: false, message: msg });
           }
         }
@@ -527,11 +524,7 @@ function App() {
         booking.vehicleId || 'v1'
       );
       if (!availability.available) {
-        const conflict = availability.conflicts[0];
-        const detail = conflict?.type === 'calendar'
-          ? `Dates blocked: ${conflict.summary || 'maintenance'}`
-          : `Conflicts with existing booking ${conflict?.existingRef || ''}`;
-        setError(`Vehicle not available for those dates. ${detail}`);
+        setError('Those dates are booked — please choose different dates.');
         return;
       }
 

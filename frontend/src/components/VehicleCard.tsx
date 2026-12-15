@@ -36,13 +36,13 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
       >
         {vehicle.imageUrl && (
           <div
-            className="vehicle-image-container w-full rounded-md mb-lg border-2 border-bau-black"
+            className="vehicle-image-container w-full rounded-md mb-md border-2 border-bau-black"
             style={{
               backgroundColor: 'var(--color-surface)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              height: '500px',
+              height: '180px',
               overflow: 'hidden',
             }}
           >
@@ -56,24 +56,24 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
           </div>
         )}
         {vehicle.icon && (
-          <div className="text-5xl text-center mb-lg">{vehicle.icon}</div>
+          <div className="text-3xl text-center mb-md">{vehicle.icon}</div>
       )}
       
-      <h3 className="text-2xl font-bold mb-sm text-uppercase">{vehicle.name}</h3>
+      <h3 className="text-xl font-bold mb-xs text-uppercase">{vehicle.name}</h3>
       
-      <p className="text-2xl font-bold text-bau-yellow-accessible mb-lg" aria-label={`${vehicle.rate} Barbados dollars per day`}>
+      <p className="text-xl font-bold text-bau-yellow-accessible mb-md" aria-label={`${vehicle.rate} Barbados dollars per day`}>
         Bds${vehicle.rate}
         <span className="text-sm font-normal text-bau-gray">/day (BBD)</span>
       </p>
       
-      <p className="text-base mb-lg text-bau-gray">{vehicle.description}</p>
+      <p className="text-sm mb-md text-bau-gray">{vehicle.description}</p>
       
-      <div className="grid grid-cols-2 gap-md mb-lg">
-        <div className="border-2 border-bau-black p-md">
+      <div className="grid grid-cols-2 gap-sm mb-md">
+        <div className="border-2 border-bau-black p-sm">
           <p className="text-xs font-bold text-uppercase mb-xs">Seats</p>
           <p className="text-lg font-bold">{vehicle.seats}</p>
         </div>
-        <div className="border-2 border-bau-black p-md">
+        <div className="border-2 border-bau-black p-sm">
           <p className="text-xs font-bold text-uppercase mb-xs">Transmission</p>
           <p className="text-sm font-semibold text-uppercase">{vehicle.transmission}</p>
         </div>
@@ -86,7 +86,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
       </div>
       
       {isSelected && (
-        <div className="mt-lg pt-lg border-t-2 border-bau-black">
+        <div className="mt-md pt-md border-t-2 border-bau-black">
           <p className="text-sm font-bold text-bau-yellow-accessible text-uppercase"><Check size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> Selected</p>
         </div>
       )}

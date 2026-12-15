@@ -1587,12 +1587,9 @@ async def check_availability(req: CheckAvailabilityRequest):
         vid = b.get("vehicleId", "") or b.get("vehicleid", "")
         if bp and br and vid == req.vehicleId:
             if _dates_overlap(pickup, return_d, bp, br):
-                conflicts.append({
-                    "type": "booking",
-                    "existingRef": b.get("bookingId", "") or b.get("bookingid", ""),
-                    "pickupDate": b.get("pickupDate", "") or b.get("pickupdate", ""),
-                    "returnDate": b.get("returnDate", "") or b.get("returndate", ""),
-                })
+                # Public endpoint: never expose booking ref, customer
+                # details or exact times — type only.
+                conflicts.append({"type": "booking"})
 
     # Check Google Calendar events (maintenance, blocked dates, etc.)
     cal_events = _fetch_calendar_events(req.pickupDate, req.returnDate)
@@ -1609,12 +1606,9 @@ async def check_availability(req: CheckAvailabilityRequest):
             ev_end = _parse_date(end.get('dateTime', '')[:10])
         
         if ev_start and ev_end and _dates_overlap(pickup, return_d, ev_start, ev_end):
-            conflicts.append({
-                "type": "calendar",
-                "summary": event.get('summary', 'Blocked'),
-                "start": start.get('date') or start.get('dateTime', ''),
-                "end": end.get('date') or end.get('dateTime', ''),
-            })
+            # Calendar summaries contain booking ref + customer name;
+            # never return them on this public endpoint.
+            conflicts.append({"type": "calendar"})
 
     return {
         "available": len(conflicts) == 0,
@@ -1691,8 +1685,7 @@ async def create_booking(req: BookingRequest):
             vid = b.get("vehicleId", "") or b.get("vehicleid", "")
             if bp and br and vid == req.vehicleId:
                 if _dates_overlap(pickup, return_d, bp, br):
-                    ref_id = b.get("bookingId", "") or b.get("bookingid", "")
-                    raise HTTPException(409, f"Vehicle not available for those dates. Conflict with booking {ref_id}.")
+                    raise HTTPException(409, "Those dates are booked — please choose different dates.")
 
     # Calculate cost server-side (never trust client pricing).
     # Days are 24-hour periods from pickup date+time: exactly 24h = 1 day.

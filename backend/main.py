@@ -1903,6 +1903,78 @@ async def auth_logout():
     response.delete_cookie("donsrental_admin_session")
     return response
 
+
+def _require_admin(request: Request, key: str = ""):
+    if not ((ADMIN_KEY and key == ADMIN_KEY) or _get_admin_email_from_cookie(request)):
+        raise HTTPException(403, "Forbidden")
+
+def _signed_photo_url(path: str) -> str:
+    try:
+        blob = _get_gcs().bucket(GCS_BUCKET).blob(path)
+        return blob.generate_signed_url(expiration=timedelta(days=7), method="GET")
+    except Exception:
+        return ""
+
+def _fetch_owner_inquiries() -> list[dict]:
+    if not SPREADSHEET_ID: return []
+    svc=_get_sheets()
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P').execute().get('values',[])
+    if len(rows)<2: return []
+    headers=[h.strip() for h in rows[0]]; out=[]
+    for row in rows[1:]:
+        o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
+        paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
+        urls=[x.strip() for x in str(o.get('photoUrls','')).splitlines() if x.strip()]
+        o['photos']=[_signed_photo_url(x) or (urls[i] if i<len(urls) else '') for i,x in enumerate(paths)] or urls
+        out.append(o)
+    return out[::-1]
+
+class OwnerInquiryStatusRequest(BaseModel):
+    status: str
+
+@app.get("/api/admin/owner-inquiries")
+async def admin_owner_inquiries(request: Request, key: str = ""):
+    _require_admin(request, key)
+    return {"inquiries": _fetch_owner_inquiries()}
+
+@app.post("/api/admin/owner-inquiries/{inquiry_id}/status")
+async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusRequest, request: Request, key: str = ""):
+    _require_admin(request, key)
+    status=req.status.strip().title()
+    if status not in {"New","Accepted","Listed","Rejected"}:
+        raise HTTPException(400, "Status must be New, Accepted, Listed or Rejected")
+    if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
+    svc=_get_sheets()
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P').execute().get('values',[])
+    if len(rows)<2: raise HTTPException(404, "Inquiry not found")
+    headers=[h.strip() for h in rows[0]]
+    for idx,row in enumerate(rows[1:], start=2):
+        o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
+        if o.get('inquiryId')!=inquiry_id: continue
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[[status]]}).execute()
+        vehicle_id=None
+        if status in {"Accepted","Listed"}:
+            # Upsert into Vehicles tab (fleet source, A:G) without touching v1
+            vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
+            vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
+            vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
+            paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
+            image=_signed_photo_url(paths[0]) if paths else ''
+            vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
+            newrow=[vals.get(h,'') for h in vheaders]
+            found=None
+            for vi,vr in enumerate(vrows[1:], start=2):
+                if vr and vr[0]==vehicle_id: found=vi; break
+            if found:
+                svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
+            else:
+                svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
+            if status=="Accepted":
+                svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[['Listed']]}).execute()
+                status="Listed"
+        return {"success":True,"inquiryId":inquiry_id,"status":status,"vehicleId":vehicle_id}
+    raise HTTPException(404, "Inquiry not found")
+
 @app.get("/api/bookings")
 async def list_bookings(request: Request, key: str = ""):
     """List all bookings — admin only (requires ?key=... or valid session cookie)"""

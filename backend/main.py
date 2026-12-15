@@ -312,6 +312,8 @@ class OwnerInquiryRequest(BaseModel):
     dailyRate: Optional[float] = None
     notes: str = ""
     photoCount: int = 0
+    photoUrls: list[str] = []
+    photoPaths: list[str] = []
 
     @field_validator("ownerName", "phone", "make", "model", "registration", "location")
     @classmethod
@@ -339,6 +341,28 @@ class OwnerInquiryRequest(BaseModel):
     @classmethod
     def validate_notes(cls, v: str) -> str:
         return (v or "").strip()[:2000]
+
+    @field_validator("photoUrls")
+    @classmethod
+    def validate_photo_urls(cls, v: list[str]) -> list[str]:
+        urls = [u.strip() for u in (v or []) if u and u.strip()]
+        if len(urls) > 8:
+            raise ValueError("A maximum of 8 photos is allowed")
+        for u in urls:
+            if len(u) > 2000 or not u.startswith("https://storage.googleapis.com/"):
+                raise ValueError("Invalid photo URL")
+        return urls
+
+    @field_validator("photoPaths")
+    @classmethod
+    def validate_photo_paths(cls, v: list[str]) -> list[str]:
+        paths = [x.strip() for x in (v or []) if x and x.strip()]
+        if len(paths) > 8:
+            raise ValueError("A maximum of 8 photos is allowed")
+        for x in paths:
+            if len(x) > 300 or not x.startswith("vehicle-photos/") or ".." in x:
+                raise ValueError("Invalid photo path")
+        return paths
 
 class ScanLicenseRequest(BaseModel):
     image: str
@@ -379,8 +403,8 @@ def _add_to_calendar(req: BookingRequest, ref: str):
         logger.warning("Calendar event failed: %s", e)
         return None
 
-def _upload_license_photo_to_gcs(image_base64: str, booking_ref: str = "") -> dict:
-    """Upload a licence photo to GCS and return its signed URL and object path."""
+def _upload_photo_to_gcs(image_base64: str, prefix: str, ref: str = "") -> dict:
+    """Upload a JPEG photo to the existing GCS bucket; return signed URL + path."""
     # Parse data URL and extract base64 data
     content_type = "image/jpeg"
     if "," in image_base64:
@@ -402,7 +426,7 @@ def _upload_license_photo_to_gcs(image_base64: str, booking_ref: str = "") -> di
     if len(image_bytes) > MAX_IMAGE_SIZE:
         raise ValueError(f"Image too large: {len(image_bytes)} bytes (max {MAX_IMAGE_SIZE})")
 
-    blob_name = f"{GCS_PHOTOS_PREFIX}/{booking_ref or 'pending'}-{uuid.uuid4().hex[:8]}.jpg"
+    blob_name = f"{prefix}/{ref or 'pending'}-{uuid.uuid4().hex[:8]}.jpg"
     try:
         client = _get_gcs()
         bucket = client.bucket(GCS_BUCKET)
@@ -412,15 +436,17 @@ def _upload_license_photo_to_gcs(image_base64: str, booking_ref: str = "") -> di
         # Return a signed URL (7 days) so the link in Sheets is viewable
         url = blob.generate_signed_url(expiration=timedelta(days=7), method="GET")
         logger.info("Photo uploaded to GCS: %s", blob_name)
-        return {
-            "licensePhotoUrl": url,
-            "licensePhotoBucket": GCS_BUCKET,
-            "licensePhotoPath": blob_name,
-        }
+        return {"url": url, "bucket": GCS_BUCKET, "path": blob_name}
     except Exception as e:
         logger.error("GCS upload failed: %s", e)
         raise
 
+
+def _upload_license_photo_to_gcs(image_base64: str, booking_ref: str = "") -> dict:
+    """Upload a licence photo to GCS and return its signed URL and object path."""
+    r = _upload_photo_to_gcs(image_base64, GCS_PHOTOS_PREFIX, booking_ref)
+    return {"licensePhotoUrl": r["url"], "licensePhotoBucket": r["bucket"],
+            "licensePhotoPath": r["path"]}
 
 def _upload_to_gcs(image_base64: str, booking_ref: str = "") -> str:
     """Upload a licence photo to GCS and return its signed URL."""
@@ -1727,6 +1753,7 @@ async def create_booking(req: BookingRequest):
 OWNER_INQUIRY_HEADERS = [
     'inquiryId','status','createdAt','ownerName','phone','email','make','model',
     'year','registration','location','dailyRate','notes','photoCount',
+    'photoUrls','photoPaths',
 ]
 
 def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
@@ -1748,16 +1775,17 @@ def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
                 except HttpError as e:
                     if not (e.resp.status == 403 and 'conditionNotMet' in str(e)):
                         raise
-                svc.spreadsheets().values().update(
-                    spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
-                    valueInputOption='USER_ENTERED', body={'values': [OWNER_INQUIRY_HEADERS]},
-                ).execute()
+            svc.spreadsheets().values().update(
+                spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
+                valueInputOption='USER_ENTERED', body={'values': [OWNER_INQUIRY_HEADERS]},
+            ).execute()
         row = [[ref, 'New', datetime.utcnow().isoformat(), req.ownerName, req.phone,
                 req.email, req.make, req.model, req.year, req.registration.upper(),
                 req.location, req.dailyRate if req.dailyRate is not None else '',
-                req.notes, req.photoCount]]
+                req.notes, len(req.photoUrls) or req.photoCount,
+                "\n".join(req.photoUrls), "\n".join(req.photoPaths)]]
         svc.spreadsheets().values().append(
-            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:N',
+            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P',
             valueInputOption='USER_ENTERED', body={'values': row},
         ).execute()
         logger.info("Owner inquiry %s written to Google Sheet", ref)
@@ -1775,8 +1803,11 @@ def _send_owner_inquiry_notification(req: OwnerInquiryRequest, ref: str) -> bool
         f"Email: {req.email or 'not stated'}", "",
         f"Car: {req.year} {req.make} {req.model}",
         f"Registration: {req.registration.upper()}", f"Location: {req.location}",
-        f"Daily rate wanted: {rate}", f"Photos mentioned: {req.photoCount} (not uploaded)",
+        f"Daily rate wanted: {rate}",
+        f"Vehicle photos uploaded: {len(req.photoUrls)}",
     ]
+    if req.photoUrls:
+        lines += ["Photo links (signed, expire in 7 days; paths in sheet are permanent):"] + req.photoUrls
     if req.notes:
         lines += ["", f"Notes: {req.notes}"]
     if SPREADSHEET_ID:
@@ -2177,6 +2208,23 @@ async def upload_photo(req: PhotoUploadRequest):
     except Exception as e:
         logger.error("Photo upload failed: %s", e)
         raise HTTPException(500, f"Failed to upload photo to GCS: {e}")
+
+
+@app.post("/api/upload-vehicle-photo")
+async def upload_vehicle_photo(req: PhotoUploadRequest):
+    """Upload an owner vehicle photo to the existing GCS bucket (vehicle-photos/)."""
+    if not req.image:
+        raise HTTPException(400, "No image provided")
+    try:
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            _executor, _upload_photo_to_gcs, req.image, "vehicle-photos", "owner-inquiry")
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.error("Vehicle photo upload failed: %s", e)
+        raise HTTPException(500, "Photo upload failed. Please try again.")
 
 
 # ── Admin Dashboard Endpoint ──────────────────────────

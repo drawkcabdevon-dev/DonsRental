@@ -2433,7 +2433,7 @@ INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
 # Real React Router routes (frontend/src/App.tsx). Anything else is a 404 —
 # the old behaviour served index.html with a 200 for every unknown path,
 # which is a soft-404 and hides dead URLs from crawlers.
-SPA_ROUTES = {"", "book", "admin", "terms", "privacy"}
+SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car"}
 
 # Short-lived because these change on deploy/crawl, not per build.
 _REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json", "seo-routes.json"}

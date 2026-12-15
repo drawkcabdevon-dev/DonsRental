@@ -29,7 +29,7 @@ interface Booking {
   status: string;
 }
 
-interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; photos:string[]; }
+interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; photos:string[]; verified?:boolean; showOnSite?:boolean; }
 type SortKey = 'bookingId' | 'customerName' | 'vehicleId' | 'pickupDate' | 'returnDate' | 'totalDays' | 'totalCost';
 
 export function AdminDashboard() {
@@ -163,7 +163,7 @@ export function AdminDashboard() {
 
   const fetchInquiries = async () => { try { const r=await fetch(`${API_BASE}/admin/owner-inquiries`,{credentials:'include'}); if(r.ok){ const d=await r.json(); setInquiries(d.inquiries||[]); } } catch {} };
   useEffect(()=>{ if(authenticated) fetchInquiries(); },[authenticated]);
-  const setInquiryStatus = async (id:string,status:string) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/status`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({status})}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status}:x)); } catch { setError('Failed to update inquiry status'); } finally { setToggling(null); } };
+  const setInquiryToggles = async (id:string, patch:{verified?:boolean; showOnSite?:boolean}) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/toggles`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(patch)}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status,verified:d.verified,showOnSite:d.showOnSite}:x)); } catch { setError('Failed to update inquiry toggles'); } finally { setToggling(null); } };
   // Check for existing session on mount, then load bookings if valid
   useEffect(() => {
     const checkSession = async () => {
@@ -376,7 +376,9 @@ export function AdminDashboard() {
             <h2 style={{fontSize:'var(--font-size-lg)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',margin:0}}>Owner Inquiries ({inquiries.length})</h2>
           </div>
           {inquiries.length===0 ? <p style={{color:'var(--color-dark-gray)',padding:'var(--space-6)'}}>No owner inquiries yet.</p> : inquiries.map((q,i)=>{
-            const listed=['Accepted','Listed'].includes(q.status);
+            const verified=q.verified ?? ['Accepted','Listed'].includes(q.status);
+            const shown=verified && (q.showOnSite ?? ['Accepted','Listed'].includes(q.status));
+            const listed=verified && shown;
             const busy=toggling===q.inquiryId;
             return (
             <div key={q.inquiryId} style={{borderTop:i?'2px solid var(--color-charcoal)':'none',padding:'var(--space-4) var(--space-6)',display:'flex',gap:'var(--space-4)',flexWrap:'wrap',justifyContent:'space-between',alignItems:'flex-start',backgroundColor:i%2?'var(--color-background)':'var(--color-surface)'}}>
@@ -389,16 +391,17 @@ export function AdminDashboard() {
                   {q.notes && <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)',maxWidth:520}}>{q.notes}</div>}
                 </div>
               </div>
-              <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'var(--space-2)'}}>
-                <span style={{padding:'2px 10px',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',border:'2px solid',borderColor:listed?'var(--color-success)':'var(--color-medium-gray)',color:listed?'var(--color-success)':'var(--color-dark-gray)'}}>{q.status||'New'}</span>
-                <button type="button" role="switch" aria-checked={listed} aria-label={`Listed on site: ${q.year} ${q.make} ${q.model}`} disabled={busy}
-                  onClick={()=>setInquiryStatus(q.inquiryId, listed?'Rejected':'Listed')}
-                  style={{display:'inline-flex',alignItems:'center',gap:10,background:'none',border:'none',cursor:busy?'wait':'pointer',padding:0,opacity:busy?0.55:1,fontFamily:'inherit'}}>
-                  <span style={{fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase'}}>{busy?'Updating…':listed?'Listed':'Not listed'}</span>
-                  <span style={{width:52,height:28,borderRadius:999,border:'2px solid var(--color-charcoal)',backgroundColor:listed?'var(--color-success)':'var(--color-background)',position:'relative',flexShrink:0,transition:'background-color .15s'}}>
-                    <span style={{position:'absolute',top:2,left:listed?26:2,width:20,height:20,borderRadius:'50%',backgroundColor:'var(--color-surface)',border:'2px solid var(--color-charcoal)',transition:'left .15s'}} />
+              <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'var(--space-3)'}}>
+                <span style={{padding:'2px 10px',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',border:'2px solid',borderColor:listed?'var(--color-success)':'var(--color-medium-gray)',color:listed?'var(--color-success)':'var(--color-dark-gray)'}}>{listed?'On site':verified?'Verified · hidden':(q.status||'New')}</span>
+                {([['Verified',verified,false,()=>setInquiryToggles(q.inquiryId,{verified:!verified})],['Show on site',shown,!verified,()=>setInquiryToggles(q.inquiryId,{showOnSite:!shown})]] as const).map(([label,on,blocked,act])=>(
+                <button key={label} type="button" role="switch" aria-checked={on} aria-label={`${label}: ${q.year} ${q.make} ${q.model}`} disabled={busy||blocked}
+                  onClick={act} title={blocked?'Verify first':undefined}
+                  style={{display:'inline-flex',alignItems:'center',gap:10,background:'none',border:'none',cursor:busy||blocked?'not-allowed':'pointer',padding:0,opacity:busy||blocked?0.45:1,fontFamily:'inherit'}}>
+                  <span style={{fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase'}}>{label}</span>
+                  <span style={{width:52,height:28,borderRadius:999,border:'2px solid var(--color-charcoal)',backgroundColor:on?'var(--color-success)':'var(--color-background)',position:'relative',flexShrink:0,transition:'background-color .15s'}}>
+                    <span style={{position:'absolute',top:2,left:on?26:2,width:20,height:20,borderRadius:'50%',backgroundColor:'var(--color-surface)',border:'2px solid var(--color-charcoal)',transition:'left .15s'}} />
                   </span>
-                </button>
+                </button>))}
               </div>
             </div>);})}
         </div>

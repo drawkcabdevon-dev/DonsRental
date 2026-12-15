@@ -1918,10 +1918,27 @@ def _signed_photo_url(path: str) -> str:
     except Exception:
         return ""
 
+
+def _truthy(v) -> bool:
+    return str(v or '').strip().lower() in {'true','yes','1','y'}
+
+def _inquiry_flags(o: dict) -> dict:
+    """Verified + showOnSite flags, migrating legacy status values.
+
+    Legacy Listed/Accepted => verified+shown (acceptance email assumed sent);
+    Rejected/New => unverified+hidden. Explicit columns win when present.
+    """
+    legacy_listed = o.get('status') in {'Accepted','Listed'}
+    verified = _truthy(o.get('verified')) if str(o.get('verified','')).strip() else legacy_listed
+    show = _truthy(o.get('showOnSite')) if str(o.get('showOnSite','')).strip() else legacy_listed
+    email_sent = _truthy(o.get('acceptanceEmailSent')) if str(o.get('acceptanceEmailSent','')).strip() else legacy_listed
+    return {'verified': verified, 'showOnSite': bool(show and verified),
+            'acceptanceEmailSent': email_sent}
+
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
     if len(rows)<2: return []
     headers=[h.strip() for h in rows[0]]; out=[]
     for row in rows[1:]:
@@ -1929,6 +1946,7 @@ def _fetch_owner_inquiries() -> list[dict]:
         paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
         urls=[x.strip() for x in str(o.get('photoUrls','')).splitlines() if x.strip()]
         o['photos']=[_signed_photo_url(x) or (urls[i] if i<len(urls) else '') for i,x in enumerate(paths)] or urls
+        o.update(_inquiry_flags(o))
         out.append(o)
     return out[::-1]
 
@@ -1958,57 +1976,96 @@ def _delete_vehicle_rows(svc, vehicle_id: str, keep_first: bool=False) -> int:
 class OwnerInquiryStatusRequest(BaseModel):
     status: str
 
+class OwnerInquiryTogglesRequest(BaseModel):
+    verified: Optional[bool] = None
+    showOnSite: Optional[bool] = None
+
 @app.get("/api/admin/owner-inquiries")
 async def admin_owner_inquiries(request: Request, key: str = ""):
     _require_admin(request, key)
     return {"inquiries": _fetch_owner_inquiries()}
 
-@app.post("/api/admin/owner-inquiries/{inquiry_id}/status")
-async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusRequest, request: Request, key: str = ""):
-    _require_admin(request, key)
-    status=req.status.strip().title()
-    if status not in {"New","Accepted","Listed","Rejected"}:
-        raise HTTPException(400, "Status must be New, Accepted, Listed or Rejected")
+def _upsert_vehicle(svc, o: dict, vehicle_id: str):
+    """Idempotent Vehicles upsert (one row per inquiry), never touches v1."""
+    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
+    vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
+    paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
+    image=_signed_photo_url(paths[0]) if paths else ''
+    vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
+    newrow=[vals.get(h,'') for h in vheaders]
+    found=None
+    for vi,vr in enumerate(vrows[1:], start=2):
+        if vr and vr[0]==vehicle_id: found=vi; break
+    if found:
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='RAW', body={'values':[newrow]}).execute()
+    else:
+        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='RAW', body={'values':[newrow]}).execute()
+    _delete_vehicle_rows(svc, vehicle_id, keep_first=True)
+
+def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
+    """Two-toggle model (Devon 2026-12-15):
+
+    - Verified: one-time acceptance email on FIRST verify only. Verify off =
+      rejected/blocked (no email; notification TBD), forces hidden + off site.
+    - Show on site: public visibility only, never emails. Requires verified.
+    - Public fleet contains the car only when verified AND shown.
+    """
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
+    for col in ('verified','showOnSite','acceptanceEmailSent'):
+        if col not in headers:
+            headers.append(col)
+    svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1', valueInputOption='RAW', body={'values':[headers]}).execute()
     for idx,row in enumerate(rows[1:], start=2):
         o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
         if o.get('inquiryId')!=inquiry_id: continue
-        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[[status]]}).execute()
+        flags=_inquiry_flags(o)
+        new_verified=flags['verified'] if verified is None else bool(verified)
+        new_show=flags['showOnSite'] if show_on_site is None else bool(show_on_site)
+        if new_show and not new_verified:
+            raise HTTPException(400, "Verify the owner before showing the car on site")
+        if not new_verified:
+            new_show=False
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
-        was_listed=o.get('status') in {"Accepted","Listed"}
-        if status in {"Accepted","Listed"}:
-            # Upsert into Vehicles tab (fleet source, A:G) without touching v1
-            vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
-            vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
-            paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
-            image=_signed_photo_url(paths[0]) if paths else ''
-            vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
-            newrow=[vals.get(h,'') for h in vheaders]
-            found=None
-            for vi,vr in enumerate(vrows[1:], start=2):
-                if vr and vr[0]==vehicle_id: found=vi; break
-            if found:
-                svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
-            else:
-                svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='USER_ENTERED', body={'values':[newrow]}).execute()
-            _delete_vehicle_rows(svc, vehicle_id, keep_first=True)
-            if status=="Accepted":
-                svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='USER_ENTERED', body={'values':[['Listed']]}).execute()
-                status="Listed"
+        if new_verified and new_show:
+            _upsert_vehicle(svc, o, vehicle_id)
+            status='Listed'
         else:
-            # Toggle off / rejected / new: remove from public fleet entirely.
             _delete_vehicle_rows(svc, vehicle_id)
+            status='Verified' if new_verified else ('Rejected' if verified is False or o.get('status')=='Rejected' else 'New')
         email_sent=False
-        if status=="Listed" and not was_listed and o.get('email'):
-            subj=f"Your car is listed on Don's Rental ({inquiry_id})"
-            body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been accepted and listed on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
+        email_flag=flags['acceptanceEmailSent']
+        if new_verified and not flags['verified'] and not email_flag and o.get('email'):
+            subj=f"Your car is verified on Don's Rental ({inquiry_id})"
+            body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been verified and accepted on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
             email_sent=_send_gmail(o['email'], subj, body.replace(chr(10),"<br>"), body)
-        return {"success":True,"inquiryId":inquiry_id,"status":status,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent}
+            email_flag=email_flag or email_sent
+        # Persist status (B) + flags (Q:S)
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='RAW', body={'values':[[status]]}).execute()
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!Q{idx}:S{idx}', valueInputOption='RAW', body={'values':[[str(new_verified).lower(), str(new_show).lower(), str(email_flag).lower()]]}).execute()
+        return {"success":True,"inquiryId":inquiry_id,"status":status,"verified":new_verified,"showOnSite":new_show,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent}
     raise HTTPException(404, "Inquiry not found")
+
+@app.post("/api/admin/owner-inquiries/{inquiry_id}/toggles")
+async def admin_owner_inquiry_toggles(inquiry_id: str, req: OwnerInquiryTogglesRequest, request: Request, key: str = ""):
+    _require_admin(request, key)
+    if req.verified is None and req.showOnSite is None:
+        raise HTTPException(400, "Provide verified and/or showOnSite")
+    return _apply_inquiry_toggles(inquiry_id, req.verified, req.showOnSite)
+
+@app.post("/api/admin/owner-inquiries/{inquiry_id}/status")
+async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusRequest, request: Request, key: str = ""):
+    """Legacy single-toggle mapping onto the two-toggle model."""
+    _require_admin(request, key)
+    status=req.status.strip().title()
+    mapping={"Listed":(True,True),"Accepted":(True,True),"Rejected":(False,False),"New":(False,False)}
+    if status not in mapping:
+        raise HTTPException(400, "Status must be New, Accepted, Listed or Rejected")
+    verified, show = mapping[status]
+    return _apply_inquiry_toggles(inquiry_id, verified, show)
 
 def _fresh_license_photo_url(stored: str) -> str:
     """Re-sign a stored licence photo (signed URL or bare GCS path).

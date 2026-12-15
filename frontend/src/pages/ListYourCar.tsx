@@ -1,19 +1,13 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import '../styles/list-your-car.css';
+import { api } from '../services/api';
 
-/*
- * Marketplace Slice 1 — "List your car" landing + owner intake.
- *
- * Honest-handoff rule: there is no owner-intake backend yet, so this form
- * does not pretend to submit anywhere. It builds the owner's details into a
- * WhatsApp (or email) message to Don's Rental, and says plainly that the car
- * is only listed after Devon reviews it and confirms with the owner.
- * Payout and insurance are settled on that follow-up call, not in this form.
- */
+/* Marketplace — list-your-car landing + owner intake. Submissions POST to
+ * /api/owner-inquiries (sheet + email to Devon). Photos are deferred:
+ * selected locally for preview only, not uploaded. Car lists only after
+ * Devon reviews and confirms with the owner. */
 
-const WHATSAPP_NUMBER = '12462682842';
-const CONTACT_EMAIL = 'bookings@onlineverywhere.com';
 const COMMISSION_RATE = 0.2;
 
 interface IntakeFields {
@@ -66,33 +60,12 @@ function validate(fields: IntakeFields): FieldErrors {
   return errors;
 }
 
-function buildMessage(fields: IntakeFields, photoNames: string[]): string {
-  const lines = [
-    "Hi Don's Rental — I'd like to list my car.",
-    '',
-    `Name: ${fields.ownerName.trim()}`,
-    `WhatsApp: ${fields.phone.trim()}`,
-  ];
-  if (fields.email.trim()) lines.push(`Email: ${fields.email.trim()}`);
-  lines.push(
-    '',
-    `Car: ${fields.year.trim()} ${fields.make.trim()} ${fields.model.trim()}`,
-    `Registration: ${fields.registration.trim().toUpperCase()}`,
-    `Location: ${fields.location.trim()}`,
-  );
-  if (fields.dailyRate.trim()) lines.push(`Daily rate I'd like: Bds$${Number(fields.dailyRate).toFixed(0)}`);
-  if (fields.notes.trim()) lines.push('', `Notes: ${fields.notes.trim()}`);
-  if (photoNames.length > 0) {
-    lines.push('', `I have ${photoNames.length} photo${photoNames.length === 1 ? '' : 's'} of the car to send here.`);
-  }
-  return lines.join('\n');
-}
-
 export function ListYourCar() {
   const [fields, setFields] = useState<IntakeFields>(EMPTY_FIELDS);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [photos, setPhotos] = useState<File[]>([]);
-  const [handoff, setHandoff] = useState<'whatsapp' | 'email' | null>(null);
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [statusMessage, setStatusMessage] = useState('');
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
 
   const photoPreviews = useMemo(
@@ -108,33 +81,46 @@ export function ListYourCar() {
   ) => {
     setFields((prev) => ({ ...prev, [key]: event.target.value }));
     setErrors((prev) => ({ ...prev, [key]: undefined }));
-    setHandoff(null);
+    setStatus('idle');
   };
 
   const onPhotos = (event: ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(event.target.files ?? []).filter((file) => file.type.startsWith('image/'));
     setPhotos(picked.slice(0, 8));
-    setHandoff(null);
+    setStatus('idle');
   };
 
-  const onSubmit = (event: FormEvent) => {
+  const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const nextErrors = validate(fields);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      setHandoff(null);
+      setStatus('idle');
       requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
-    const message = buildMessage(fields, photos.map((file) => file.name));
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-    setHandoff('whatsapp');
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const emailHref = () => {
-    const message = buildMessage(fields, photos.map((file) => file.name));
-    return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("List my car — Don's Rental")}&body=${encodeURIComponent(message)}`;
+    setStatus('sending');
+    setStatusMessage('');
+    try {
+      const result = await api.submitOwnerInquiry({
+        ownerName: fields.ownerName.trim(),
+        phone: fields.phone.trim(),
+        email: fields.email.trim(),
+        make: fields.make.trim(),
+        model: fields.model.trim(),
+        year: Number(fields.year),
+        registration: fields.registration.trim().toUpperCase(),
+        location: fields.location.trim(),
+        dailyRate: fields.dailyRate.trim() ? Number(fields.dailyRate) : null,
+        notes: fields.notes.trim(),
+        photoCount: photos.length,
+      });
+      setStatus('sent');
+      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). Devon will review your car and call you. Nothing is listed until he confirms with you. Photos are not uploaded yet; Devon will ask for them on the call.`);
+    } catch (err) {
+      setStatus('error');
+      setStatusMessage(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    }
   };
 
   const fieldError = (key: keyof IntakeFields) =>
@@ -192,8 +178,8 @@ export function ListYourCar() {
           <li>
             <h3>Tell us about the car</h3>
             <p>
-              Fill in the short form below. It opens WhatsApp with your details filled in, so
-              you can add photos of the car in the same chat.
+              Fill in the short form below and submit your details. Devon gets your
+              inquiry straight away and reviews every car himself.
             </p>
           </li>
           <li>
@@ -226,9 +212,8 @@ export function ListYourCar() {
       <section className="lyc-form-section" aria-labelledby="lyc-form-heading">
         <h2 id="lyc-form-heading">List your car</h2>
         <p className="lyc-form-intro" id="list-your-car-form">
-          Two minutes of details. This form does not submit to a database — it hands your
-          details to us on WhatsApp, where you can attach photos. Your car is only listed after
-          Devon reviews it and confirms with you.
+          Want to see your car listed here online? Submit your details if you are interested.
+          Your car is only listed after Devon reviews it and confirms with you.
         </p>
 
         <form className="lyc-form" onSubmit={onSubmit} noValidate>
@@ -321,8 +306,8 @@ export function ListYourCar() {
                   aria-describedby="lyc-photos-hint"
                 />
                 <p className="lyc-hint" id="lyc-photos-hint">
-                  Pick them now to check them over — you&rsquo;ll attach the actual photos in the
-                  WhatsApp chat, since this page can&rsquo;t upload them yet.
+                  Pick them now to check them over — photos are not uploaded with this form yet.
+                  Devon will ask you for them on the follow-up call.
                 </p>
                 {photoPreviews.length > 0 && (
                   <ul className="lyc-photo-list">
@@ -348,24 +333,15 @@ export function ListYourCar() {
             </div>
           </fieldset>
 
-          <button className="lyc-submit" type="submit">
-            Send my car details on WhatsApp
+          <button className="lyc-submit" type="submit" disabled={status === 'sending'}>
+            {status === 'sending' ? 'Submitting…' : 'Submit your details'}
           </button>
           <p className="lyc-submit-note">
-            Opens WhatsApp to Don&rsquo;s Rental at (246) 268-2842 with the details above filled
-            in. Prefer email?{' '}
-            <a href={emailHref()} onClick={() => setHandoff('email')}>
-              Send the same details by email
-            </a>
-            .
+            Submitting sends your details to Don&rsquo;s Rental for review. It does not list
+            your car automatically.
           </p>
-          {handoff && (
-            <p className="lyc-handoff" role="status">
-              {handoff === 'whatsapp'
-                ? 'WhatsApp should have opened with your details — press send there, attach your photos, and Devon will review your car and get back to you. Nothing is listed until he confirms with you.'
-                : 'Your email app should have opened with your details — send it, attach your photos, and Devon will review your car and get back to you. Nothing is listed until he confirms with you.'}
-            </p>
-          )}
+          {status === 'sent' && <p className="lyc-handoff" role="status">{statusMessage}</p>}
+          {status === 'error' && <p className="lyc-error" role="alert">{statusMessage}</p>}
         </form>
 
         <p className="lyc-back">

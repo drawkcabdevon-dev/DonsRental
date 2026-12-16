@@ -15,7 +15,14 @@ export function leadStatusLabel(status: string): string {
 }
 
 function BrandHeader({ title }: { title: string }) {
-  return <div className="brand-header"><img src="/dons-rental-logo.png" alt="Don's Rental" /><h1>{title}</h1></div>;
+  return (
+    <div className="brand-header">
+      <a href="/" aria-label="Don's Rental — home" style={{ display: 'inline-flex', alignItems: 'center' }}>
+        <svg viewBox="0 0 24 24" width="36" height="36" fill="var(--color-yellow)" stroke="var(--color-yellow)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>
+      </a>
+      <h1>{title}</h1>
+    </div>
+  );
 }
 
 function RequestLink() {

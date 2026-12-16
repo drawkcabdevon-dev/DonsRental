@@ -23,7 +23,7 @@ import { ListYourCar } from './pages/ListYourCar';
 import { OwnerDashboard, OwnerAuth, OwnerLeadAction } from './pages/OwnerDashboard';
 import { useStepTransition } from './hooks/useAnimations';
 import { useRouteHead } from './hooks/useRouteHead';
-import { Check, X, AlertTriangle, MessageSquare, Calendar, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
+import { Check, X, AlertTriangle, MessageSquare, Calendar, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
 import { BOOKING_TERMS, ageOn, formatBarbadosDate, parseISODate, parseTypedDate, typedDateValue, validLicenceNumber, validPhone } from './lib/booking';
 
 interface Toast {
@@ -52,7 +52,11 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
   useRouteHead();
-  const isLandingPage = location.pathname === '/';
+  // LandingPage also serves the catch-all route, so unknown paths are
+  // landing too — otherwise they'd stack the site header (bolt) above
+  // the landing nav (bolt).
+  const isLandingPage = !['/admin', '/terms', '/privacy', '/list-your-car', '/owner', '/owner/auth', '/book'].includes(location.pathname)
+    && !location.pathname.startsWith('/owner/leads/');
   const [step, setStep] = useState<BookingStep>(1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
@@ -699,7 +703,9 @@ function App() {
       <header className="site-header">
         <div className="site-header-inner">
             <h1 className="site-header-title">
-              <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 40, width: 'auto' }} />
+              <Link to="/" aria-label="Don's Rental — home" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Zap size={36} aria-hidden="true" style={{ color: 'var(--color-yellow)' }} fill="var(--color-yellow)" />
+              </Link>
             </h1>
           {user && (
             <div className="site-header-user">

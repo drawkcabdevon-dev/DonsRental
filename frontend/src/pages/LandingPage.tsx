@@ -334,8 +334,8 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
       {/* ═══ STICKY NAV HEADER ═══════════════════════════ */}
       <motion.nav initial={{ y: -80 }} animate={{ y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(255,204,0,0.15)' }}>
         <div style={{ maxWidth: 'var(--max-width-container)', margin: '0 auto', padding: '0 var(--space-6)', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <a href="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
-            <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 36, width: 'auto' }} />
+          <a href="/" aria-label="Don's Rental — home" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+            <Icons.bolt aria-hidden="true" style={{ width: 36, height: 36, stroke: 'var(--color-yellow)', fill: 'var(--color-yellow)' }} />
           </a>
           {/* Desktop nav */}
           <div className="nav-desktop" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
@@ -376,16 +376,20 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: 'auto',
-        padding: 'var(--space-12) 0',
       }}>
         {/* One ambient background gradient */}
         <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(rgba(255,204,0,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,204,0,0.03) 1px, transparent 1px)', backgroundSize: '60px 60px', pointerEvents: 'none' }} />
 
         {/* Center content */}
         <div className="landing-hero-content" style={{ position: 'relative', zIndex: 2, textAlign: 'center', padding: '0 var(--space-6)', maxWidth: 900 }}>
+          {/* Logo */}
+          <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ maxWidth: 'clamp(280px, 50vw, 480px)', height: 'auto', display: 'block', margin: '0 auto' }} />
+
+          {/* Underline */}
+          <div style={{ height: 4, backgroundColor: 'var(--color-yellow)', margin: 'var(--space-6) auto', maxWidth: 200, transformOrigin: 'center' }} />
+
           {/* Tagline */}
-          <h1 style={{ fontSize: 'clamp(2rem, 7vw, 3.5rem)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.12em', lineHeight: 1.1, color: 'var(--color-white)', marginBottom: 'var(--space-2)' }}>
+          <h1 style={{ fontSize: 'clamp(1rem, 2.5vw, 1.5rem)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.7)', marginBottom: 'var(--space-2)' }}>
             Barbados Car Rental
           </h1>
           <p style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', marginBottom: 'var(--space-10)', fontFamily: 'var(--font-mono)' }}>

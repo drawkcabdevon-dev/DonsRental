@@ -49,6 +49,7 @@ export interface BookingData {
   licenseExpiry?: string;
   licenseIssuer?: string;
   licenseClass?: string;
+  dateOfBirth?: string;
   licensePhotoUrl?: string;
   
   // Computed

@@ -270,6 +270,7 @@ class BookingRequest(BaseModel):
     licenseExpiry: str = ""
     licenseIssuer: str = ""
     licenseClass: str = ""
+    dateOfBirth: str = ""
     totalDays: int = 1
     totalCost: float = 0
     licensePhotoUrl: str = ""
@@ -1009,7 +1010,7 @@ def _fetch_bookings_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:V',
+            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:X',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -1396,6 +1397,8 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             '',  # invoice_sent_at
             '',  # notes
             req.licensePhotoUrl or '',  # licensePhotoUrl
+            req.dateOfBirth or '',  # dateOfBirth
+            req.dropoffLocation or '',  # dropoffLocation
         ]]
 
         # Ensure the Bookings sheet exists and has the correct headers
@@ -1419,7 +1422,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     'custName','custEmail','custPhone','custAddress',
                     'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                     'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl',
+                    'licensePhotoUrl','dateOfBirth','dropoffLocation',
                 ]]
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
@@ -1433,21 +1436,22 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
                 ).execute()
                 existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                if 'licensePhotoUrl' not in existing_headers:
-                    # Add licensePhotoUrl header at the end
+                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation'):
+                  if _h not in existing_headers:
                     next_col_index = len(existing_headers)
                     col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
                     svc.spreadsheets().values().update(
                         spreadsheetId=SPREADSHEET_ID,
                         range=f'Bookings!{col_letter}1',
                         valueInputOption='USER_ENTERED',
-                        body={'values': [['licensePhotoUrl']]},
+                        body={'values': [[_h]]},
                     ).execute()
-                    logger.info("Added licensePhotoUrl header to existing Bookings sheet")
+                    existing_headers.append(_h)
+                    logger.info("Added %s header to existing Bookings sheet", _h)
 
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:V',
+            range='Bookings!A:X',
             valueInputOption='USER_ENTERED',
             body={'values': row},
         ).execute()
@@ -1455,7 +1459,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:V): %s %s",
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:X): %s %s",
             ref, SPREADSHEET_ID, e.resp.status, e.reason,
         )
         return False
@@ -1747,7 +1751,7 @@ async def create_booking(req: BookingRequest):
         lead_ok = _append_lead(ref, inquiry_id, req.vehicleId, owner_email, expires, urgent)
         if not sheet_ok or not lead_ok:
             raise HTTPException(502, "We could not record your request. Please try again.")
-        _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h)
+        _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle)
         return {"success": True, "bookingId": ref, "vehicleId": req.vehicleId,
                 "customerName": req.customerName, "totalDays": days, "totalCost": total_cost,
                 "status": "PendingOwner", "responseDeadline": expires.isoformat()+"Z",
@@ -2843,22 +2847,79 @@ def _req_from_row(b: dict) -> BookingRequest:
         pickupTime=b.get('pickupTime','09:00'), returnDate=b.get('returnDate',''),
         returnTime=b.get('returnTime','17:00'), licenseNumber=b.get('licenseNumber',''),
         licenseExpiry=b.get('licenseExpiry',''), licenseIssuer=b.get('licenseIssuer',''),
-        licenseClass=b.get('licenseClass',''), totalDays=int(float(b.get('totalDays') or 1)),
+        licenseClass=b.get('licenseClass',''), dateOfBirth=b.get('dateOfBirth',''),
+        dropoffLocation=b.get('dropoffLocation',''), totalDays=int(float(b.get('totalDays') or 1)),
         totalCost=float(b.get('totalCost') or 0), licensePhotoUrl=b.get('licensePhotoUrl',''))
 
-def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h):
+def _age_at(date_of_birth: str, on_date: str) -> Optional[int]:
+    dob, on = _parse_date(date_of_birth or ''), _parse_date(on_date or '')
+    if not dob or not on or dob > on:
+        return None
+    years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
+    return years if 0 < years < 120 else None
+
+def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle=None):
+    """Booking-card lead email to the owner + pending notice to the renter.
+
+    Decision details only: no renter email/phone/address/licence number.
+    Licence image is NOT attached and no direct signed URL is emailed
+    (both forwardable); the owner views it on the tokenised lead page /
+    dashboard, which mints a fresh signed URL only after authorisation.
+    """
     token = _make_token('lead', ref, window_h * 3600)
     base = f"{SITE_URL}/owner/leads/{ref}?token={token}"
-    veh = html_escape(req.vehicleId)
-    html = (f"<p>New rental request <b>{ref}</b> for your car ({veh}).</p>"
-            f"<p>{html_escape(req.pickupDate)} {html_escape(req.pickupTime)} to "
-            f"{html_escape(req.returnDate)} {html_escape(req.returnTime)}<br>"
-            f"Total Bds${total_cost:.0f}. Please respond within {window_h} hours "
-            f"(by {expires.strftime('%d %b %H:%M')} UTC).</p>"
-            f"<p><a href='{base}&action=accept'>Accept</a> &nbsp; "
-            f"<a href='{base}&action=decline'>Decline</a></p>"
-            f"<p>Or sign in at {SITE_URL}/owner</p>")
-    _send_gmail(owner_email, f"Rental request {ref} — please respond within {window_h}h", html, html)
+    vehicle = vehicle or {}
+    veh_name = str(vehicle.get('name') or req.vehicleId)
+    rate = float(vehicle.get('rate') or 0) or (total_cost / req.totalDays if req.totalDays else 0)
+    payout = total_cost * 0.8
+    age = _age_at(getattr(req, 'dateOfBirth', ''), req.pickupDate)
+    age_text = f"{age} years old at pickup" if age is not None else "Not provided — check licence image"
+    licence_text = req.licenseExpiry or "Not provided"
+    if req.licenseClass:
+        licence_text += f" · Class {req.licenseClass}"
+    if req.licenseIssuer:
+        licence_text += f" · {req.licenseIssuer}"
+    rows = [
+        ("Renter", req.customerName),
+        ("Age", age_text),
+        ("Licence expiry", licence_text),
+        ("Vehicle", veh_name),
+        ("Rental period", f"{req.totalDays} day(s) — from {req.pickupDate} at {req.pickupTime} "
+                          f"to {req.returnDate} at {req.returnTime}"),
+        ("Drop-off location", req.dropoffLocation or "Not stated"),
+        ("Rental", f"{req.totalDays} day(s) × Bds${rate:.0f}/day = Bds${total_cost:.0f}"),
+        ("You receive (80%)", f"Bds${payout:.0f}"),
+        ("Respond by", f"{expires.strftime('%d %b %Y %H:%M')} UTC ({window_h}h window)"),
+    ]
+    card_rows = "".join(
+        f"<tr><td style='padding:8px 12px;border-bottom:1px solid #e5e0d0;color:#666;"
+        f"font-size:12px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap'>{html_escape(k)}</td>"
+        f"<td style='padding:8px 12px;border-bottom:1px solid #e5e0d0;font-weight:600'>{html_escape(str(v))}</td></tr>"
+        for k, v in rows)
+    html = (
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1c1c1c'>"
+        f"<div style='background:#1c1c1c;color:#ffcc00;padding:16px 20px'>"
+        f"<div style='font-size:12px;text-transform:uppercase;letter-spacing:.08em'>Don's Rental · New rental request</div>"
+        f"<div style='font-size:22px;font-weight:800'>{html_escape(veh_name)}</div>"
+        f"<div style='color:#fff;font-size:13px'>Request {ref} · dates held while you decide</div></div>"
+        f"<table style='width:100%;border-collapse:collapse;border:2px solid #1c1c1c'>{card_rows}</table>"
+        f"<p style='margin:18px 0 6px'><a href='{base}' style='display:inline-block;background:#fff;"
+        f"border:2px solid #1c1c1c;color:#1c1c1c;padding:10px 18px;font-weight:700;text-decoration:none'>"
+        f"View licence image &amp; full request</a></p>"
+        f"<p style='color:#666;font-size:12px;margin:0 0 18px'>Licence image opens only through your "
+        f"secure request link — it is not attached to this email.</p>"
+        f"<p><a href='{base}&action=accept' style='display:inline-block;background:#ffcc00;border:2px solid #1c1c1c;"
+        f"color:#1c1c1c;padding:12px 28px;font-weight:800;text-decoration:none'>Accept</a> &nbsp; "
+        f"<a href='{base}&action=decline' style='display:inline-block;background:#fff;border:2px solid #1c1c1c;"
+        f"color:#1c1c1c;padding:12px 28px;font-weight:800;text-decoration:none'>Decline</a></p>"
+        f"<p style='color:#666;font-size:13px'>Buttons open a confirmation page — nothing is decided "
+        f"until you confirm there. Or sign in at {SITE_URL}/owner</p></div>")
+    text = "\n".join([f"New rental request {ref} — {veh_name}"] +
+                     [f"{k}: {v}" for k, v in rows] +
+                     [f"View licence image and respond: {base}",
+                      f"Accept: {base}&action=accept",
+                      f"Decline: {base}&action=decline"])
+    _send_gmail(owner_email, f"Rental request {ref} — please respond within {window_h}h", html, text)
     if req.customerEmail:
         body = (f"Hi {req.customerName},\n\nYour request {ref} has been sent to the vehicle owner. "
                 f"This is not confirmed yet — confirmation of booking will come within {window_h} hours. "
@@ -3088,12 +3149,20 @@ def _authorised_lead(request: Request, lead_id: str, token: str) -> dict:
 async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
     lead = _authorised_lead(request, lead_id, token)
     b = _booking_row(lead_id) or {}
+    total = float(b.get('totalCost') or 0)
     return {'leadId': lead_id, 'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
             'urgent': _truthy(lead.get('urgent')), 'vehicleId': lead.get('vehicleId'),
             'vehicleName': b.get('vehicleName',''), 'customerName': b.get('customerName',''),
+            'ageAtPickup': _age_at(b.get('dateOfBirth',''), b.get('pickupDate','')),
+            'licenseExpiry': b.get('licenseExpiry',''), 'licenseClass': b.get('licenseClass',''),
+            'licenseIssuer': b.get('licenseIssuer',''),
+            'licensePhotoUrl': _fresh_license_photo_url(
+                b.get('licensePhotoUrl') or b.get('licensephotourl') or ''),
             'pickupDate': b.get('pickupDate',''), 'pickupTime': b.get('pickupTime',''),
             'returnDate': b.get('returnDate',''), 'returnTime': b.get('returnTime',''),
-            'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays','')}
+            'dropoffLocation': b.get('dropoffLocation',''),
+            'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays',''),
+            'ownerPayout': round(total * 0.8, 2)}
 
 class LeadRespondRequest(BaseModel):
     action: str

@@ -4061,3 +4061,14 @@ html,body{max-width:100%;overflow-x:hidden}
 .hero-avail-result li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #ddd;padding-top:10px}
 .hero-avail-result button{min-height:42px;padding:8px 16px;background:var(--color-yellow);border:2px solid #111;font-weight:800;cursor:pointer}
 .hero-avail-result button:active{transform:scale(.96)}
+
+/* /book step 1 overlap fix (PR #55 merge block): fixed 96px grid rows
+   let taller vehicle cards overflow into Quick Packages; package grid
+   had no gap. Rows now grow with content. */
+.vehicle-list{
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));
+  grid-auto-rows:minmax(96px,auto);
+  align-items:stretch;
+  margin-bottom:var(--space-8);
+}
+.pricing-packages-grid{gap:var(--space-4);align-items:start}

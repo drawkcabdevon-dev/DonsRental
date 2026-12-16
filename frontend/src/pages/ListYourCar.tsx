@@ -162,6 +162,29 @@ export function ListYourCar() {
     setPanelIndex(clamped);
   };
 
+  // Carousel auto-advance (Devon): moves on its own every 4.5s,
+  // pauses while the visitor is touching/hovering/focused in it or
+  // has just used the arrows, and respects reduced motion.
+  const hscrollPausedUntil = useRef(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => {
+      const el = hscrollRef.current;
+      if (!el || Date.now() < hscrollPausedUntil.current) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) return;
+      const current = Math.round(el.scrollLeft / el.clientWidth);
+      const next = (current + 1) % 3;
+      el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+      setPanelIndex(next);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const pauseCarousel = () => {
+    hscrollPausedUntil.current = Date.now() + 10000;
+  };
+
   const onHscroll = () => {
     const el = hscrollRef.current;
     if (!el || el.clientWidth === 0) return;
@@ -353,11 +376,11 @@ export function ListYourCar() {
             <span> {panelIndex + 1} / 3 — scroll sideways</span>
           </p>
           <div className="lyc-hscroll-buttons">
-            <button type="button" onClick={() => scrollToPanel(panelIndex - 1)} disabled={panelIndex === 0} aria-label="Previous section">←</button>
-            <button type="button" onClick={() => scrollToPanel(panelIndex + 1)} disabled={panelIndex === 2} aria-label="Next section">→</button>
+            <button type="button" onClick={() => { pauseCarousel(); scrollToPanel(panelIndex - 1); }} disabled={panelIndex === 0} aria-label="Previous section">←</button>
+            <button type="button" onClick={() => { pauseCarousel(); scrollToPanel(panelIndex + 1); }} disabled={panelIndex === 2} aria-label="Next section">→</button>
           </div>
         </div>
-        <div className="lyc-hscroll" ref={hscrollRef} onScroll={onHscroll} tabIndex={0} aria-label="How it works, the money, and tracking — scroll sideways">
+        <div className="lyc-hscroll" ref={hscrollRef} onScroll={onHscroll} onPointerDown={pauseCarousel} onTouchStart={pauseCarousel} onMouseEnter={pauseCarousel} onFocus={pauseCarousel} tabIndex={0} aria-label="How it works, the money, and tracking — scroll sideways">
       {/* ── How it works ─────────────────────────────── */}
       <section className="lyc-section lyc-panel" aria-labelledby="lyc-how-heading">
         <Reveal>

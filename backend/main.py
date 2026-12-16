@@ -953,6 +953,16 @@ VEHICLES_FALLBACK = [
     }
 ]
 
+def _normalize_features(value) -> list[str]:
+    """Sheet stores features as a plain string; API must always return a list."""
+    if isinstance(value, (list, tuple)):
+        items = [str(x).strip() for x in value]
+    elif isinstance(value, str):
+        items = [x.strip() for x in value.replace(';', ',').replace('|', ',').replace('\n', ',').split(',')]
+    else:
+        items = []
+    return [x for x in items if x] or ["Air Conditioning"]
+
 def _fetch_vehicles_from_sheet() -> list[dict]:
     if not SPREADSHEET_ID:
         return VEHICLES_FALLBACK
@@ -988,6 +998,7 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
             for key, default in _vehicle_defaults.items():
                 if key not in v or not v[key]:
                     v[key] = default
+            v["features"] = _normalize_features(v.get("features"))
             # Normalize lowercase sheet headers → frontend names
             if "fueltype" in v and "fuelType" not in v:
                 v["fuelType"] = v.pop("fueltype")
@@ -1563,7 +1574,7 @@ async def get_vehicles():
     out=[]
     for v in _fetch_vehicles_from_sheet():
         if int(v.get("rate") or 0) > 0:
-            v=dict(v); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            v=dict(v); v["features"]=_normalize_features(v.get("features")); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
             photos=owner_photos.get(str(v.get("id",""))) or v.get("imageUrls") or ([v["imageUrl"]] if v.get("imageUrl") else [])
             v["imageUrls"]=photos
             if photos:

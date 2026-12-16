@@ -466,9 +466,9 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
                   <div style={{ padding: 'var(--space-6)' }}>
                     <h3 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 'var(--space-3)' }}>{v.name}</h3>
                     <p style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 'var(--space-5)' }}>{v.description}</p>
-                    {v.features && (
+                    {(Array.isArray(v.features) ? v.features : v.features ? [String(v.features)] : []).length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-5)' }}>
-                        {v.features.slice(0, 3).map((f) => (
+                        {(Array.isArray(v.features) ? v.features : [String(v.features)]).slice(0, 3).map((f) => (
                           <span key={f} style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--color-yellow)', padding: '2px 8px', border: '1px solid rgba(255,204,0,0.3)' }}>{f}</span>
                         ))}
                       </div>

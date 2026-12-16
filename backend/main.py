@@ -2098,8 +2098,14 @@ async def list_bookings(request: Request, key: str = ""):
     return {"bookings": bookings}
 
 @app.get("/api/bookings/mine")
-async def list_my_bookings(email: str = ""):
-    """List bookings for a specific customer email."""
+async def list_my_bookings(request: Request, email: str = "", key: str = ""):
+    """List bookings for a specific customer email — admin only.
+
+    Customers do not need a booking lookup (Devon, 2026-12-15); without
+    this guard anyone who knew/guessed an email could pull full booking
+    rows. Same guard as the other admin booking endpoints.
+    """
+    _require_admin(request, key)
     if not email:
         raise HTTPException(400, "Email is required")
     

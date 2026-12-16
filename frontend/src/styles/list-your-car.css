@@ -1504,3 +1504,7 @@
     border-left: var(--border-normal) solid var(--lyc-line);
   }
 }
+
+/* Dead-space fix: panels size to content, container height synced in JS */
+.lyc-hscroll { align-items: flex-start; transition: height 350ms ease; overflow-y: hidden; }
+.lyc-panel { height: auto; }

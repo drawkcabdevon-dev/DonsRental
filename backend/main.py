@@ -1622,20 +1622,34 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
+    # Public fleet (hero suggestion, homepage fleet, /book list all read
+    # this): owner cars only when verified AND shown AND owner-available,
+    # marked test vehicles never — re-checked here at read time so a stale
+    # Vehicles row can never leak onto a public surface. House vehicles
+    # (e.g. v1 Suzuki Swift) have no owner inquiry; being in the Vehicles
+    # sheet is what shows them, unless test-marked.
     # Owner cars: all submitted photos live on the OwnerInquiries row
     # (photoPaths permanent, re-signed in _fetch_owner_inquiries).
     owner_photos={}
+    inquiries={}
     try:
         for o in _fetch_owner_inquiries():
             iid=str(o.get('inquiryId',''))
             if iid:
-                owner_photos['own-'+iid.replace('OI-','').lower()]=[u for u in o.get('photos',[]) if u]
+                vid='own-'+iid.replace('OI-','').lower()
+                inquiries[vid]=o
+                owner_photos[vid]=[u for u in o.get('photos',[]) if u]
     except Exception as e:
-        logger.warning("Owner vehicle photos lookup failed: %s", e)
+        # Fail closed for owner cars below (no inquiry => not public);
+        # house vehicles still list.
+        logger.warning("Owner vehicle lookup failed: %s", e)
     out=[]
     for v in _fetch_vehicles_from_sheet():
         if int(v.get("rate") or 0) > 0:
+            if not _is_public_vehicle(v, inquiries.get(str(v.get("id","")))):
+                continue
             v=dict(v); v["features"]=_normalize_features(v.get("features")); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            v["verified"]=True; v["showOnSite"]=True
             photos=owner_photos.get(str(v.get("id",""))) or v.get("imageUrls") or ([v["imageUrl"]] if v.get("imageUrl") else [])
             v["imageUrls"]=photos
             if photos:
@@ -2112,6 +2126,46 @@ def _inquiry_flags(o: dict) -> dict:
     return {'verified': verified, 'showOnSite': bool(show and verified),
             'acceptanceEmailSent': email_sent}
 
+_TEST_MARKER_RE = re.compile(r'\btest\b', re.IGNORECASE)
+
+def _is_test_marked(*records) -> bool:
+    """Marked test vehicle/inquiry — never public, even if verified+shown.
+
+    There is no explicit test flag in the sheet schema today; the marking
+    convention is the word TEST in the name (e.g. 'TEST PhotoUploadTest',
+    'TEST DO NOT FULFIL'). An explicit isTest/testVehicle/test flag column,
+    if one is ever added, is honoured too. Admin/owner views still see
+    test vehicles; only public surfaces filter them out.
+    """
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        for key in ('isTest', 'istest', 'testVehicle', 'testvehicle', 'test'):
+            if key in rec and _truthy(rec.get(key)):
+                return True
+        for key in ('name', 'make', 'model', 'ownerName'):
+            if _TEST_MARKER_RE.search(str(rec.get(key) or '')):
+                return True
+    return False
+
+def _is_public_vehicle(vehicle: dict, inquiry) -> bool:
+    """Public-surface gate for one Vehicles row.
+
+    Marked test vehicles are never public. Owner cars (own-*) are public
+    only when their inquiry is verified AND shown AND owner-available;
+    a missing inquiry (deleted row, lookup failure) fails closed. House
+    vehicles have no inquiry and are shown by being in the Vehicles sheet.
+    """
+    if _is_test_marked(vehicle, inquiry):
+        return False
+    if str(vehicle.get('id', '')).startswith('own-'):
+        if not inquiry:
+            return False
+        flags = _inquiry_flags(inquiry)
+        available = _truthy(inquiry.get('ownerAvailable')) if str(inquiry.get('ownerAvailable', '')).strip() else True
+        return bool(flags['verified'] and flags['showOnSite'] and available)
+    return True
+
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
@@ -2166,7 +2220,14 @@ async def admin_owner_inquiries(request: Request, key: str = ""):
     return {"inquiries": _fetch_owner_inquiries()}
 
 def _upsert_vehicle(svc, o: dict, vehicle_id: str):
-    """Idempotent Vehicles upsert (one row per inquiry), never touches v1."""
+    """Idempotent Vehicles upsert (one row per inquiry), never touches v1.
+
+    Marked test inquiries are never materialised into the public fleet,
+    even when verified+shown; any stale row for them is removed instead.
+    """
+    if _is_test_marked(o):
+        _delete_vehicle_rows(svc, vehicle_id)
+        return
     vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z').execute().get('values',[])
     vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
     paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
@@ -2216,7 +2277,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
             new_show=False
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
         owner_available=_truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
-        if new_verified and new_show and owner_available:
+        if new_verified and new_show and owner_available and not _is_test_marked(o):
             _upsert_vehicle(svc, o, vehicle_id)
             status='Listed'
         else:
@@ -2270,7 +2331,7 @@ async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest
         o['dailyRate']=rate
         flags=_inquiry_flags(o)
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
-        shown=bool(flags['verified'] and flags['showOnSite'])
+        shown=bool(flags['verified'] and flags['showOnSite'] and not _is_test_marked(o))
         if shown:
             _upsert_vehicle(svc, o, vehicle_id)
         return {"success":True,"inquiryId":inquiry_id,"dailyRate":rate,"vehicleId":vehicle_id,"onSite":shown}
@@ -3242,7 +3303,7 @@ def _owner_car_view(o: dict) -> dict:
             'name': f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),
             'registration': o.get('registration',''), 'dailyRate': o.get('dailyRate',''),
             'verified': flags['verified'], 'showOnSite': flags['showOnSite'],
-            'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available),
+            'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available and not _is_test_marked(o)),
             'photos': o.get('photos', [])}
 
 @app.get("/api/owner/me")

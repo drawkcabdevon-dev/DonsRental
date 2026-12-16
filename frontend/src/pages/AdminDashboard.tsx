@@ -275,7 +275,7 @@ export function AdminDashboard() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-background)' }}>
         <div style={{ maxWidth: '420px', width: '100%', padding: 'var(--space-8)', backgroundColor: 'var(--color-surface)', border: '4px solid var(--color-charcoal)', borderRadius: 'var(--radius-3)' }}>
           <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
-            <img src="/dons-rental-logo-black.svg" alt="Don's Rental" style={{ height: 72, width: 'auto', margin: '0 auto var(--space-3)', display: 'block' }} />
+            <img src={`${import.meta.env.BASE_URL}dons-rental-logo-black.svg`} alt="Don's Rental" style={{ height: 72, width: 'auto', margin: '0 auto var(--space-3)', display: 'block' }} />
             <p style={{ color: 'var(--color-dark-gray)', marginTop: 'var(--space-2)', fontSize: 'var(--font-size-sm)' }}>
               Sign in with your Google account to manage bookings.
             </p>

@@ -10,6 +10,7 @@ export interface Vehicle {
   fuelType: 'petrol' | 'diesel' | 'hybrid';
   description: string;
   imageUrl?: string;
+  imageUrls?: string[];
   icon?: string;
   features: string[];
   requiresOwnerConfirmation?: boolean;
@@ -49,6 +50,7 @@ export interface BookingData {
   licenseExpiry?: string;
   licenseIssuer?: string;
   licenseClass?: string;
+  dateOfBirth?: string;
   licensePhotoUrl?: string;
   
   // Computed

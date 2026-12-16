@@ -12,7 +12,7 @@ export interface ScanLicenseResult extends Partial<BookingData> {
 export interface OwnerInquiry {
   ownerName: string; phone: string; email: string; make: string; model: string;
   year: number; registration: string; location: string;
-  dailyRate: number | null; notes: string; photoCount: number;
+  dailyRate: number | null; notes: string; vehicleRules: string; photoCount: number;
   photoUrls: string[]; photoPaths: string[];
 }
 

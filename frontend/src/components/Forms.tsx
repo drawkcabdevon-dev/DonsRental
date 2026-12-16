@@ -59,6 +59,7 @@ interface LicenseVerificationFormProps {
     licenseExpiry: string;
     licenseIssuer: string;
     licenseClass: string;
+    dateOfBirth?: string;
     photoUrl?: string;
   };
   onChange: (field: string, value: string) => void;
@@ -276,6 +277,14 @@ export function LicenseVerificationForm({
         value={data.licenseIssuer}
         onChange={(e) => onChange('licenseIssuer', e.target.value)}
         error={errors.licenseIssuer}
+        disabled={!data.photoUrl}
+      />
+
+      <Input
+        label="Date of Birth"
+        variant="date"
+        value={data.dateOfBirth || ''}
+        onChange={(e) => onChange('dateOfBirth', e.target.value)}
         disabled={!data.photoUrl}
       />
 

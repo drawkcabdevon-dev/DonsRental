@@ -1,7 +1,8 @@
+import { useRef, useState } from 'react';
 import type { Vehicle, PricingPackage } from '../types';
 import { Card, Badge } from './index';
 import { motion } from 'motion/react';
-import { Check, Car } from 'lucide-react';
+import { Check, Car, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -16,6 +17,11 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
       onSelect(vehicle);
     }
   };
+  const images = [...new Set([...(vehicle.imageUrls || []), vehicle.imageUrl].filter(Boolean) as string[])];
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const touchX = useRef<number | null>(null);
+  const idx = images.length ? Math.min(photoIdx, images.length - 1) : 0;
+  const stepPhoto = (dir: number) => setPhotoIdx((i) => (i + dir + images.length) % images.length);
   const chips = [
     vehicle.seats ? `${vehicle.seats} seats` : '',
     vehicle.transmission || '',
@@ -24,7 +30,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
   ].filter(Boolean);
 
   return (
-    <motion.div whileTap={{ scale: 0.99 }} transition={{ duration: 0.15 }} style={{ height: '96px' }}>
+    <motion.div className="vehicle-card-wrap" whileTap={{ scale: 0.99 }} transition={{ duration: 0.15 }} style={{ height: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}>
       <Card
         className={`vehicle-card cursor-pointer ${isSelected ? 'vehicle-card--selected' : ''}`}
         onClick={() => onSelect(vehicle)}
@@ -33,7 +39,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
         role="radio"
         aria-checked={isSelected}
         aria-label={`${vehicle.name} - Bds$${vehicle.rate} per day`}
-        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', height: '96px', boxSizing: 'border-box', padding: 'var(--space-3)', overflow: 'hidden' }}
+        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', height: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', padding: 'var(--space-3)', overflow: 'hidden' }}
       >
         <div
           className="vehicle-image-container"
@@ -41,18 +47,44 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
             backgroundColor: 'var(--color-background)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             width: '88px', height: '72px', aspectRatio: '11 / 9', flex: '0 0 88px', overflow: 'hidden',
-            border: '2px solid var(--color-charcoal)',
+            border: '2px solid var(--color-charcoal)', position: 'relative', touchAction: 'pan-y',
+          }}
+          onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+          onTouchEnd={(e) => {
+            if (touchX.current === null || images.length < 2) return;
+            const dx = e.changedTouches[0].clientX - touchX.current;
+            touchX.current = null;
+            if (Math.abs(dx) > 24) stepPhoto(dx < 0 ? 1 : -1);
           }}
         >
-          {vehicle.imageUrl ? (
-            <img src={vehicle.imageUrl} alt={`${vehicle.name} rental car`} width={88} height={72} loading="lazy" decoding="async"
+          {images.length ? (
+            <img src={images[idx]} alt={`${vehicle.name} rental car${images.length > 1 ? `, photo ${idx + 1} of ${images.length}` : ''}`} width={88} height={72} loading="lazy" decoding="async" draggable={false}
               style={{ width: '88px', height: '72px', objectFit: 'cover', display: 'block' }} />
           ) : (
             <Car size={30} aria-hidden="true" />
           )}
+          {images.length > 1 && (
+            <>
+              <button type="button" aria-label={`Previous photo of ${vehicle.name}`}
+                onClick={(e) => { e.stopPropagation(); stepPhoto(-1); }}
+                style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', width: '18px', height: '28px', padding: 0, border: 'none', background: 'rgba(0,0,0,0.45)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                <ChevronLeft size={14} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label={`Next photo of ${vehicle.name}`}
+                onClick={(e) => { e.stopPropagation(); stepPhoto(1); }}
+                style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', width: '18px', height: '28px', padding: 0, border: 'none', background: 'rgba(0,0,0,0.45)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+              <div aria-hidden="true" style={{ position: 'absolute', bottom: '3px', left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: '3px', pointerEvents: 'none' }}>
+                {images.map((_, i) => (
+                  <span key={i} style={{ width: '5px', height: '5px', borderRadius: '50%', background: i === idx ? '#fff' : 'rgba(255,255,255,0.45)', boxShadow: '0 0 2px rgba(0,0,0,0.6)' }} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-2)' }}>
+        <div className="vehicle-card__body" style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
+          <div className="vehicle-card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-2)', minWidth: 0, maxWidth: '100%' }}>
             <h3 className="text-sm font-extrabold text-uppercase" style={{ margin: 0, flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{vehicle.name}</h3>
             <p className="vehicle-price font-extrabold text-bau-yellow-accessible" style={{ margin: 0, whiteSpace: 'nowrap', flex: '0 0 auto' }}
               aria-label={`${vehicle.rate} Barbados dollars per day`}>
@@ -62,7 +94,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
           <p className="text-xs text-bau-gray" style={{ margin: '2px 0 0', height: '16px', lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {vehicle.description || '\u00a0'}
           </p>
-          <div className="flex" style={{ marginTop: '6px', gap: '4px', height: '24px', overflow: 'hidden', flexWrap: 'nowrap' }}>
+          <div className="vehicle-card__chips flex" style={{ marginTop: '6px', gap: '4px', height: '24px', minWidth: 0, maxWidth: '100%', overflow: 'hidden', flexWrap: 'nowrap' }}>
             {chips.slice(0, 3).map((chip, idx) => (
               <Badge key={idx} variant="secondary">{chip}</Badge>
             ))}

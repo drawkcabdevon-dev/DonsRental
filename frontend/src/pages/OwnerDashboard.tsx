@@ -4,7 +4,7 @@ import { api } from '../services/api';
 import { Alert, Button, Card, Spinner } from '../components/index';
 
 interface OwnerCar { inquiryId: string; vehicleId: string; name: string; registration: string; dailyRate: string; verified: boolean; showOnSite: boolean; available: boolean; onSite: boolean; photos: string[] }
-interface OwnerLead { leadId: string; vehicleId: string; status: string; expiresAt: string; urgent: boolean; customerName: string; pickupDate: string; pickupTime: string; returnDate: string; returnTime: string; totalCost: string; totalDays: string; vehicleName?: string }
+interface OwnerLead { leadId: string; vehicleId: string; status: string; expiresAt: string; urgent: boolean; customerName: string; pickupDate: string; pickupTime: string; returnDate: string; returnTime: string; totalCost: string; totalDays: string; vehicleName?: string; ageAtPickup?: number | null; licenseExpiry?: string; licenseClass?: string; licenseIssuer?: string; licensePhotoUrl?: string; dropoffLocation?: string; ownerPayout?: number }
 interface OwnerBooking { bookingId: string; vehicleName: string; customerName: string; pickupDate: string; returnDate: string; totalCost: string; status: string }
 interface OwnerMe { email: string; cars: OwnerCar[]; leads: OwnerLead[]; bookings: OwnerBooking[] }
 
@@ -74,8 +74,14 @@ export function OwnerLeadAction() {
     {!lead && !error && <Spinner />}
     {lead && <Card>
       <p><b>{lead.vehicleName || lead.vehicleId}</b></p>
-      <p>{lead.pickupDate} {lead.pickupTime} to {lead.returnDate} {lead.returnTime}</p>
-      <p>Total Bds${lead.totalCost} · Status: {lead.status}{lead.status === 'Pending' ? ` · respond by ${new Date(lead.expiresAt + 'Z').toLocaleString()}` : ''}</p>
+      <p><b>{lead.totalDays} day(s)</b> — from <b>{lead.pickupDate} at {lead.pickupTime}</b> to <b>{lead.returnDate} at {lead.returnTime}</b></p>
+      <p>Renter: <b>{lead.customerName}</b>{lead.ageAtPickup ? ` · ${lead.ageAtPickup} years old at pickup` : ' · age not provided'}</p>
+      <p>Licence expiry: {lead.licenseExpiry || '—'}{lead.licenseClass ? ` · Class ${lead.licenseClass}` : ''}{lead.licenseIssuer ? ` · ${lead.licenseIssuer}` : ''}</p>
+      {lead.dropoffLocation && <p>Drop-off location: {lead.dropoffLocation}</p>}
+      <p>Total Bds${lead.totalCost}{lead.ownerPayout ? ` · You receive Bds$${lead.ownerPayout} (80%)` : ''} · Status: {lead.status}{lead.status === 'Pending' ? ` · respond by ${new Date(lead.expiresAt + 'Z').toLocaleString()}` : ''}</p>
+      {lead.licensePhotoUrl
+        ? <p><img src={lead.licensePhotoUrl} alt="Renter licence" style={{ maxWidth: '100%', border: '2px solid #1c1c1c' }} /></p>
+        : <p>Licence image not available.</p>}
       {result && <Alert type="success" title="Saved"><span>{result}</span></Alert>}
       {lead.status === 'Pending' && !result && <div>
         <Button variant="primary" isLoading={busy} onClick={() => respond('accept')}>Confirm accept</Button>{' '}

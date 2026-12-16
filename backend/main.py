@@ -56,6 +56,10 @@ MAIL_FROM = os.environ.get("MAIL_FROM", "bookings@onlineverywhere.com")
 OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "devon@onlineverywhere.com")
 COMPANY_NAME = os.environ.get("COMPANY_NAME", "Don's Rental")
 COMPANY_PHONE = os.environ.get("COMPANY_PHONE", "+1 (246) 268-2842")
+# Hosted logo (frontend/public/dons-rental-logo.png, served by the site).
+# Hosted URL rather than inline/base64: renders in Gmail/Outlook, keeps
+# messages small; alt text carries the brand if images are blocked.
+LOGO_URL = os.environ.get("LOGO_URL", "https://rentals.onlineverywhere.com/dons-rental-logo.png")
 _SESSION_SECRET = os.environ.get("SESSION_SECRET")
 if not _SESSION_SECRET:
     # Stable fallback so sessions survive restarts / multiple Cloud Run instances.
@@ -270,6 +274,7 @@ class BookingRequest(BaseModel):
     licenseExpiry: str = ""
     licenseIssuer: str = ""
     licenseClass: str = ""
+    dateOfBirth: str = ""
     totalDays: int = 1
     totalCost: float = 0
     licensePhotoUrl: str = ""
@@ -314,11 +319,12 @@ class OwnerInquiryRequest(BaseModel):
     location: str = ""
     dailyRate: Optional[float] = None
     notes: str = ""
+    vehicleRules: str = ""
     photoCount: int = 0
     photoUrls: list[str] = []
     photoPaths: list[str] = []
 
-    @field_validator("ownerName", "phone", "make", "model", "registration", "location")
+    @field_validator("ownerName", "phone", "make", "model")
     @classmethod
     def validate_required(cls, v: str) -> str:
         if not v or not v.strip():
@@ -340,7 +346,7 @@ class OwnerInquiryRequest(BaseModel):
             raise ValueError("Enter a valid vehicle year")
         return v
 
-    @field_validator("notes")
+    @field_validator("notes", "vehicleRules", "registration", "location")
     @classmethod
     def validate_notes(cls, v: str) -> str:
         return (v or "").strip()[:2000]
@@ -531,6 +537,20 @@ def _calculate_days(pickup: str, return_date: str,
     return _rental_days(pickup, return_date, pickup_time, return_time) or 1
 
 
+def _email_logo_html(height: int = 48) -> str:
+    """Don's Rental logo for email headers (hosted PNG, alt-text fallback)."""
+    return (f'<img src="{_escape_html(LOGO_URL)}" alt="Don\'s Rental" '
+            f'height="{height}" style="display:block;height:{height}px;width:auto;border:0;" />')
+
+
+def _branded_email_html(body_html: str) -> str:
+    """Wrap a simple transactional email body with the branded logo header."""
+    return (f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1c1c1c'>"
+            f"<div style='background:#1c1c1c;padding:16px 20px;border-bottom:4px solid #ffcc00'>"
+            f"{_email_logo_html(44)}</div>"
+            f"<div style='padding:20px'>{body_html}</div></div>")
+
+
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
@@ -547,8 +567,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
   <tr><td style="background:#1a1a1a;padding:28px 40px 24px;border-bottom:4px solid #FFCC00;">
     <table width="100%" cellpadding="0" cellspacing="0"><tr>
       <td valign="middle">
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 48 46" style="vertical-align:middle;margin-right:10px;"><path fill="#FFCC00" d="M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z"/></svg>
-        <span style="font-size:28px;font-weight:800;color:#ffffff;text-transform:uppercase;letter-spacing:-0.5px;vertical-align:middle;">{ _escape_html(COMPANY_NAME) }</span>
+        {_email_logo_html(52)}
       </td>
       <td style="text-align:right;vertical-align:middle;">
         <span style="font-size:12px;color:#FFCC00;text-transform:uppercase;letter-spacing:2px;font-weight:600;">Car Rental</span>
@@ -725,7 +744,7 @@ License: {req.licenseNumber} (exp {req.licenseExpiry})
 
 View in sheet: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"""
 
-    return _send_gmail(OWNER_EMAIL, subject, text_body, text_body)
+    return _send_gmail(OWNER_EMAIL, subject, _branded_email_html(_escape_html(text_body).replace(chr(10), "<br>")), text_body)
 
 
 def _send_booking_emails(req: BookingRequest, ref: str, total_cost: float) -> None:
@@ -929,6 +948,7 @@ VEHICLES_FALLBACK = [
         "fuelType": "petrol",
         "description": "Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum. Weekend & weekly specials available.",
         "imageUrl": "/vehicle.webp",
+        "imageUrls": ["/vehicle.webp"],
         "features": ["Air Conditioning", "2-Day Minimum", "Weekend Specials", "Free Drop-off"],
     }
 ]
@@ -939,7 +959,7 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G',
+            spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -973,6 +993,14 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
                 v["fuelType"] = v.pop("fueltype")
             if v.get("imageurl"):
                 v["imageUrl"] = v.pop("imageurl")
+            # Multiple owner photos: prefer permanent paths (re-signed fresh),
+            # fall back to stored URLs, then the single imageUrl.
+            _paths = [x.strip() for x in str(v.pop("imagepaths", "") or "").splitlines() if x.strip()]
+            _urls = [x.strip() for x in str(v.pop("imageurls", "") or "").splitlines() if x.strip()]
+            _signed = [_signed_photo_url(x) for x in _paths]
+            v["imageUrls"] = [u for u in _signed if u] or _urls or ([v["imageUrl"]] if v.get("imageUrl") else [])
+            if v["imageUrls"]:
+                v["imageUrl"] = v["imageUrls"][0]
         return vehicles if vehicles else VEHICLES_FALLBACK
     except Exception as e:
         logger.warning("Could not read vehicles from sheet: %s", e)
@@ -1009,7 +1037,7 @@ def _fetch_bookings_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:V',
+            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:X',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -1396,6 +1424,8 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             '',  # invoice_sent_at
             '',  # notes
             req.licensePhotoUrl or '',  # licensePhotoUrl
+            req.dateOfBirth or '',  # dateOfBirth
+            req.dropoffLocation or '',  # dropoffLocation
         ]]
 
         # Ensure the Bookings sheet exists and has the correct headers
@@ -1419,7 +1449,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     'custName','custEmail','custPhone','custAddress',
                     'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                     'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl',
+                    'licensePhotoUrl','dateOfBirth','dropoffLocation',
                 ]]
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
@@ -1433,21 +1463,22 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
                 ).execute()
                 existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                if 'licensePhotoUrl' not in existing_headers:
-                    # Add licensePhotoUrl header at the end
+                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation'):
+                  if _h not in existing_headers:
                     next_col_index = len(existing_headers)
                     col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
                     svc.spreadsheets().values().update(
                         spreadsheetId=SPREADSHEET_ID,
                         range=f'Bookings!{col_letter}1',
                         valueInputOption='USER_ENTERED',
-                        body={'values': [['licensePhotoUrl']]},
+                        body={'values': [[_h]]},
                     ).execute()
-                    logger.info("Added licensePhotoUrl header to existing Bookings sheet")
+                    existing_headers.append(_h)
+                    logger.info("Added %s header to existing Bookings sheet", _h)
 
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:V',
+            range='Bookings!A:X',
             valueInputOption='USER_ENTERED',
             body={'values': row},
         ).execute()
@@ -1455,7 +1486,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:V): %s %s",
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:X): %s %s",
             ref, SPREADSHEET_ID, e.resp.status, e.reason,
         )
         return False
@@ -1519,10 +1550,24 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
+    # Owner cars: all submitted photos live on the OwnerInquiries row
+    # (photoPaths permanent, re-signed in _fetch_owner_inquiries).
+    owner_photos={}
+    try:
+        for o in _fetch_owner_inquiries():
+            iid=str(o.get('inquiryId',''))
+            if iid:
+                owner_photos['own-'+iid.replace('OI-','').lower()]=[u for u in o.get('photos',[]) if u]
+    except Exception as e:
+        logger.warning("Owner vehicle photos lookup failed: %s", e)
     out=[]
     for v in _fetch_vehicles_from_sheet():
         if int(v.get("rate") or 0) > 0:
             v=dict(v); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            photos=owner_photos.get(str(v.get("id",""))) or v.get("imageUrls") or ([v["imageUrl"]] if v.get("imageUrl") else [])
+            v["imageUrls"]=photos
+            if photos:
+                v["imageUrl"]=photos[0]
             out.append(v)
     return {"vehicles": out}
 
@@ -1747,7 +1792,7 @@ async def create_booking(req: BookingRequest):
         lead_ok = _append_lead(ref, inquiry_id, req.vehicleId, owner_email, expires, urgent)
         if not sheet_ok or not lead_ok:
             raise HTTPException(502, "We could not record your request. Please try again.")
-        _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h)
+        _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle)
         return {"success": True, "bookingId": ref, "vehicleId": req.vehicleId,
                 "customerName": req.customerName, "totalDays": days, "totalCost": total_cost,
                 "status": "PendingOwner", "responseDeadline": expires.isoformat()+"Z",
@@ -1795,17 +1840,27 @@ def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
                 except HttpError as e:
                     if not (e.resp.status == 403 and 'conditionNotMet' in str(e)):
                         raise
+            existing_rows = svc.spreadsheets().values().get(
+                spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1:Z1').execute().get('values', [])
+            headers = [h.strip() for h in existing_rows[0]] if existing_rows else list(OWNER_INQUIRY_HEADERS)
+            for col in OWNER_INQUIRY_HEADERS + ['vehicleRules']:
+                if col not in headers:
+                    headers.append(col)
             svc.spreadsheets().values().update(
                 spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
-                valueInputOption='USER_ENTERED', body={'values': [OWNER_INQUIRY_HEADERS]},
+                valueInputOption='RAW', body={'values': [headers]},
             ).execute()
-        row = [[ref, 'New', datetime.utcnow().isoformat(), req.ownerName, req.phone,
-                req.email, req.make, req.model, req.year, req.registration.upper(),
-                req.location, req.dailyRate if req.dailyRate is not None else '',
-                req.notes, len(req.photoUrls) or req.photoCount,
-                "\n".join(req.photoUrls), "\n".join(req.photoPaths)]]
+        values = {'inquiryId': ref, 'status': 'New', 'createdAt': datetime.utcnow().isoformat(),
+                  'ownerName': req.ownerName, 'phone': req.phone, 'email': req.email,
+                  'make': req.make, 'model': req.model, 'year': req.year,
+                  'registration': req.registration.upper(), 'location': req.location,
+                  'dailyRate': req.dailyRate if req.dailyRate is not None else '',
+                  'notes': req.notes, 'vehicleRules': req.vehicleRules,
+                  'photoCount': len(req.photoUrls) or req.photoCount,
+                  'photoUrls': "\n".join(req.photoUrls), 'photoPaths': "\n".join(req.photoPaths)}
+        row = [[values.get(h, '') for h in headers]]
         svc.spreadsheets().values().append(
-            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P',
+            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z',
             valueInputOption='RAW', body={'values': row},
         ).execute()
         logger.info("Owner inquiry %s written to Google Sheet", ref)
@@ -1822,18 +1877,23 @@ def _send_owner_inquiry_notification(req: OwnerInquiryRequest, ref: str) -> bool
         f"Owner: {req.ownerName}", f"Phone/WhatsApp: {req.phone}",
         f"Email: {req.email or 'not stated'}", "",
         f"Car: {req.year} {req.make} {req.model}",
-        f"Registration: {req.registration.upper()}", f"Location: {req.location}",
         f"Daily rate wanted: {rate}",
         f"Vehicle photos uploaded: {len(req.photoUrls)}",
     ]
     if req.photoUrls:
         lines += ["Photo links (signed, expire in 7 days; paths in sheet are permanent):"] + req.photoUrls
+    if req.registration:
+        lines.append(f"Registration: {req.registration.upper()}")
+    if req.location:
+        lines.append(f"Location: {req.location}")
+    if req.vehicleRules:
+        lines += ["", f"Vehicle rules: {req.vehicleRules}"]
     if req.notes:
         lines += ["", f"Notes: {req.notes}"]
     if SPREADSHEET_ID:
         lines += ["", f"View in sheet (OwnerInquiries tab): https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"]
     text = "\n".join(lines)
-    html = "<br>".join(html_escape(line) for line in lines)
+    html = _branded_email_html("<br>".join(html_escape(line) for line in lines))
     return _send_gmail(OWNER_EMAIL, subject, html, text)
 
 @app.post("/api/owner-inquiries")
@@ -1955,7 +2015,7 @@ def _inquiry_flags(o: dict) -> dict:
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: return []
     headers=[h.strip() for h in rows[0]]; out=[]
     for row in rows[1:]:
@@ -2007,11 +2067,16 @@ async def admin_owner_inquiries(request: Request, key: str = ""):
 
 def _upsert_vehicle(svc, o: dict, vehicle_id: str):
     """Idempotent Vehicles upsert (one row per inquiry), never touches v1."""
-    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
+    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z').execute().get('values',[])
     vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
     paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
-    image=_signed_photo_url(paths[0]) if paths else ''
-    vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
+    for col in ('imageurls','imagepaths'):
+        if col not in vheaders:
+            vheaders.append(col)
+    svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A1', valueInputOption='RAW', body={'values':[vheaders]}).execute()
+    images=[u for u in (_signed_photo_url(x) for x in paths) if u]
+    image=images[0] if images else ''
+    vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'imageurls':'\n'.join(images),'imagepaths':'\n'.join(paths),'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
     newrow=[vals.get(h,'') for h in vheaders]
     found=None
     for vi,vr in enumerate(vrows[1:], start=2):
@@ -2019,7 +2084,7 @@ def _upsert_vehicle(svc, o: dict, vehicle_id: str):
     if found:
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='RAW', body={'values':[newrow]}).execute()
     else:
-        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='RAW', body={'values':[newrow]}).execute()
+        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z', valueInputOption='RAW', body={'values':[newrow]}).execute()
     _delete_vehicle_rows(svc, vehicle_id, keep_first=True)
 
 def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
@@ -2032,7 +2097,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
     """
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     for col in ('verified','showOnSite','acceptanceEmailSent'):
@@ -2062,7 +2127,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
         if new_verified and not flags['verified'] and not email_flag and o.get('email'):
             subj=f"Your car is verified on Don's Rental ({inquiry_id})"
             body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been verified and accepted on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
-            email_sent=_send_gmail(o['email'], subj, body.replace(chr(10),"<br>"), body)
+            email_sent=_send_gmail(o['email'], subj, _branded_email_html(body.replace(chr(10),"<br>")), body)
             email_flag=email_flag or email_sent
         # Persist status (B) + flags (Q:S)
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='RAW', body={'values':[[status]]}).execute()
@@ -2093,7 +2158,7 @@ async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest
         raise HTTPException(400, "Daily rate must be more than Bds$0")
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     if 'dailyRate' not in headers: raise HTTPException(503, "dailyRate column missing")
@@ -2843,28 +2908,86 @@ def _req_from_row(b: dict) -> BookingRequest:
         pickupTime=b.get('pickupTime','09:00'), returnDate=b.get('returnDate',''),
         returnTime=b.get('returnTime','17:00'), licenseNumber=b.get('licenseNumber',''),
         licenseExpiry=b.get('licenseExpiry',''), licenseIssuer=b.get('licenseIssuer',''),
-        licenseClass=b.get('licenseClass',''), totalDays=int(float(b.get('totalDays') or 1)),
+        licenseClass=b.get('licenseClass',''), dateOfBirth=b.get('dateOfBirth',''),
+        dropoffLocation=b.get('dropoffLocation',''), totalDays=int(float(b.get('totalDays') or 1)),
         totalCost=float(b.get('totalCost') or 0), licensePhotoUrl=b.get('licensePhotoUrl',''))
 
-def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h):
+def _age_at(date_of_birth: str, on_date: str) -> Optional[int]:
+    dob, on = _parse_date(date_of_birth or ''), _parse_date(on_date or '')
+    if not dob or not on or dob > on:
+        return None
+    years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
+    return years if 0 < years < 120 else None
+
+def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle=None):
+    """Booking-card lead email to the owner + pending notice to the renter.
+
+    Decision details only: no renter email/phone/address/licence number.
+    Licence image is NOT attached and no direct signed URL is emailed
+    (both forwardable); the owner views it on the tokenised lead page /
+    dashboard, which mints a fresh signed URL only after authorisation.
+    """
     token = _make_token('lead', ref, window_h * 3600)
     base = f"{SITE_URL}/owner/leads/{ref}?token={token}"
-    veh = html_escape(req.vehicleId)
-    html = (f"<p>New rental request <b>{ref}</b> for your car ({veh}).</p>"
-            f"<p>{html_escape(req.pickupDate)} {html_escape(req.pickupTime)} to "
-            f"{html_escape(req.returnDate)} {html_escape(req.returnTime)}<br>"
-            f"Total Bds${total_cost:.0f}. Please respond within {window_h} hours "
-            f"(by {expires.strftime('%d %b %H:%M')} UTC).</p>"
-            f"<p><a href='{base}&action=accept'>Accept</a> &nbsp; "
-            f"<a href='{base}&action=decline'>Decline</a></p>"
-            f"<p>Or sign in at {SITE_URL}/owner</p>")
-    _send_gmail(owner_email, f"Rental request {ref} — please respond within {window_h}h", html, html)
+    vehicle = vehicle or {}
+    veh_name = str(vehicle.get('name') or req.vehicleId)
+    rate = float(vehicle.get('rate') or 0) or (total_cost / req.totalDays if req.totalDays else 0)
+    payout = total_cost * 0.8
+    age = _age_at(getattr(req, 'dateOfBirth', ''), req.pickupDate)
+    age_text = f"{age} years old at pickup" if age is not None else "Not provided — check licence image"
+    licence_text = req.licenseExpiry or "Not provided"
+    if req.licenseClass:
+        licence_text += f" · Class {req.licenseClass}"
+    if req.licenseIssuer:
+        licence_text += f" · {req.licenseIssuer}"
+    rows = [
+        ("Renter", req.customerName),
+        ("Age", age_text),
+        ("Licence expiry", licence_text),
+        ("Vehicle", veh_name),
+        ("Rental period", f"{req.totalDays} day(s) — from {req.pickupDate} at {req.pickupTime} "
+                          f"to {req.returnDate} at {req.returnTime}"),
+        ("Drop-off location", req.dropoffLocation or "Not stated"),
+        ("Rental", f"{req.totalDays} day(s) × Bds${rate:.0f}/day = Bds${total_cost:.0f}"),
+        ("You receive (80%)", f"Bds${payout:.0f}"),
+        ("Respond by", f"{expires.strftime('%d %b %Y %H:%M')} UTC ({window_h}h window)"),
+    ]
+    card_rows = "".join(
+        f"<tr><td style='padding:8px 12px;border-bottom:1px solid #e5e0d0;color:#666;"
+        f"font-size:12px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap'>{html_escape(k)}</td>"
+        f"<td style='padding:8px 12px;border-bottom:1px solid #e5e0d0;font-weight:600'>{html_escape(str(v))}</td></tr>"
+        for k, v in rows)
+    html = (
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1c1c1c'>"
+        f"<div style='background:#1c1c1c;color:#ffcc00;padding:16px 20px'>"
+        f"{_email_logo_html(44)}"
+        f"<div style='font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-top:10px'>New rental request</div>"
+        f"<div style='font-size:22px;font-weight:800'>{html_escape(veh_name)}</div>"
+        f"<div style='color:#fff;font-size:13px'>Request {ref} · dates held while you decide</div></div>"
+        f"<table style='width:100%;border-collapse:collapse;border:2px solid #1c1c1c'>{card_rows}</table>"
+        f"<p style='margin:18px 0 6px'><a href='{base}' style='display:inline-block;background:#fff;"
+        f"border:2px solid #1c1c1c;color:#1c1c1c;padding:10px 18px;font-weight:700;text-decoration:none'>"
+        f"View licence image &amp; full request</a></p>"
+        f"<p style='color:#666;font-size:12px;margin:0 0 18px'>Licence image opens only through your "
+        f"secure request link — it is not attached to this email.</p>"
+        f"<p><a href='{base}&action=accept' style='display:inline-block;background:#ffcc00;border:2px solid #1c1c1c;"
+        f"color:#1c1c1c;padding:12px 28px;font-weight:800;text-decoration:none'>Accept</a> &nbsp; "
+        f"<a href='{base}&action=decline' style='display:inline-block;background:#fff;border:2px solid #1c1c1c;"
+        f"color:#1c1c1c;padding:12px 28px;font-weight:800;text-decoration:none'>Decline</a></p>"
+        f"<p style='color:#666;font-size:13px'>Buttons open a confirmation page — nothing is decided "
+        f"until you confirm there. Or sign in at {SITE_URL}/owner</p></div>")
+    text = "\n".join([f"New rental request {ref} — {veh_name}"] +
+                     [f"{k}: {v}" for k, v in rows] +
+                     [f"View licence image and respond: {base}",
+                      f"Accept: {base}&action=accept",
+                      f"Decline: {base}&action=decline"])
+    _send_gmail(owner_email, f"Rental request {ref} — please respond within {window_h}h", html, text)
     if req.customerEmail:
         body = (f"Hi {req.customerName},\n\nYour request {ref} has been sent to the vehicle owner. "
                 f"This is not confirmed yet — confirmation of booking will come within {window_h} hours. "
                 f"Your dates are held while the owner decides.\n\nDon's Rental")
         _send_gmail(req.customerEmail, f"Request received {ref} — confirmation within {window_h} hours",
-                    body.replace(chr(10), "<br>"), body)
+                    _branded_email_html(body.replace(chr(10), "<br>")), body)
 
 def _notify_renter_decision(b: dict, accepted: bool):
     email = b.get('customerEmail','')
@@ -2877,7 +3000,7 @@ def _notify_renter_decision(b: dict, accepted: bool):
         body = (f"Hi {b.get('customerName','')},\n\nSorry — the owner could not confirm request {ref}, "
                 f"so it has not been booked and the hold on your dates is released. "
                 f"Please choose another car or dates at {SITE_URL}/book\n\nDon's Rental")
-        _send_gmail(email, f"Request {ref} not confirmed", body.replace(chr(10), "<br>"), body)
+        _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
 
 def _decide_lead(lead: dict, action: str) -> dict:
     """Accept/decline/expire a pending lead. Caller checks authorisation."""
@@ -2952,7 +3075,7 @@ async def owner_request_link(req: OwnerLinkRequest):
         body = (f"Hi,\n\nSign in to your Don's Rental owner dashboard:\n{link}\n\n"
                 f"This link expires in 30 minutes and works once. "
                 f"If it expires or you lose it, request a new one at {SITE_URL}/owner\n\nDon's Rental")
-        _send_gmail(email, "Your Don's Rental owner sign-in link", body.replace(chr(10), "<br>"), body)
+        _send_gmail(email, "Your Don's Rental owner sign-in link", _branded_email_html(body.replace(chr(10), "<br>")), body)
     return {"success": True, "message": "If that email is registered, a sign-in link is on its way."}
 
 @app.post("/api/owner/auth/exchange")
@@ -3026,7 +3149,7 @@ class OwnerAvailabilityRequest(BaseModel):
 
 def _owner_inquiry_row(email: str, inquiry_id: str):
     svc = _get_sheets()
-    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values', [])
+    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values', [])
     if len(rows) < 2:
         raise HTTPException(404, "Car not found")
     headers = [h.strip() for h in rows[0]]
@@ -3088,12 +3211,20 @@ def _authorised_lead(request: Request, lead_id: str, token: str) -> dict:
 async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
     lead = _authorised_lead(request, lead_id, token)
     b = _booking_row(lead_id) or {}
+    total = float(b.get('totalCost') or 0)
     return {'leadId': lead_id, 'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
             'urgent': _truthy(lead.get('urgent')), 'vehicleId': lead.get('vehicleId'),
             'vehicleName': b.get('vehicleName',''), 'customerName': b.get('customerName',''),
+            'ageAtPickup': _age_at(b.get('dateOfBirth',''), b.get('pickupDate','')),
+            'licenseExpiry': b.get('licenseExpiry',''), 'licenseClass': b.get('licenseClass',''),
+            'licenseIssuer': b.get('licenseIssuer',''),
+            'licensePhotoUrl': _fresh_license_photo_url(
+                b.get('licensePhotoUrl') or b.get('licensephotourl') or ''),
             'pickupDate': b.get('pickupDate',''), 'pickupTime': b.get('pickupTime',''),
             'returnDate': b.get('returnDate',''), 'returnTime': b.get('returnTime',''),
-            'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays','')}
+            'dropoffLocation': b.get('dropoffLocation',''),
+            'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays',''),
+            'ownerPayout': round(total * 0.8, 2)}
 
 class LeadRespondRequest(BaseModel):
     action: str

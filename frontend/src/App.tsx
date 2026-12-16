@@ -150,6 +150,7 @@ function App() {
         licenseExpiry: extracted.licenseExpiry || prev.licenseExpiry,
         licenseIssuer: extracted.licenseIssuer || prev.licenseIssuer,
         licenseClass: extracted.licenseClass || prev.licenseClass,
+        dateOfBirth: extracted.dateOfBirth || prev.dateOfBirth,
         licensePhotoUrl: extracted.licensePhotoUrl || prev.licensePhotoUrl,
       }));
 
@@ -953,6 +954,7 @@ function App() {
                   licenseExpiry: booking.licenseExpiry || '',
                   licenseIssuer: booking.licenseIssuer || '',
                   licenseClass: booking.licenseClass || '',
+                  dateOfBirth: booking.dateOfBirth || '',
                   photoUrl: capturedPhotoPreview || undefined,
                 }}
                 onChange={(field, value) => {
@@ -961,6 +963,7 @@ function App() {
                     licenseExpiry: 'licenseExpiry',
                     licenseIssuer: 'licenseIssuer',
                     licenseClass: 'licenseClass',
+                    dateOfBirth: 'dateOfBirth',
                   };
                   handleBookingChange(fieldMap[field], value);
                 }}

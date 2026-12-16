@@ -1,4 +1,4 @@
-import { motion, useInView, AnimatePresence } from 'motion/react';
+import { motion, useInView, AnimatePresence, useReducedMotion } from 'motion/react';
 import { useRef, useState, useEffect, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
@@ -92,15 +92,26 @@ function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; pre
 /* ─── Marquee ──────────────────────────────────────── */
 const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Insurance Included', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
 function Marquee() {
-  return (
-    <div style={{ backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) var(--space-4)' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 'var(--space-6)', rowGap: 'var(--space-1)', maxWidth: 'var(--max-width-container)', margin: '0 auto' }}>
-        {MARQUEE.map((item) => (
-          <span key={item} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
-            {item}
-          </span>
-        ))}
+  const reduced = useReducedMotion();
+  const itemStyle: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' };
+  if (reduced) {
+    return (
+      <div style={{ width: '100%', overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) var(--space-4)', boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 'var(--space-6)', rowGap: 'var(--space-1)' }}>
+          {MARQUEE.map((item) => <span key={item} style={itemStyle}>{item}</span>)}
+        </div>
       </div>
+    );
+  }
+  return (
+    <div aria-label={MARQUEE.join(', ')} style={{ width: '100%', maxWidth: '100vw', overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) 0', boxSizing: 'border-box' }}>
+      <motion.div animate={{ x: ['0%', '-50%'] }} transition={{ duration: 18, repeat: Infinity, ease: 'linear' }} style={{ display: 'flex', width: 'max-content', willChange: 'transform' }}>
+        {[0, 1].map((copy) => (
+          <div key={copy} aria-hidden={copy === 1} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', paddingRight: 'var(--space-12)', flexShrink: 0 }}>
+            {MARQUEE.map((item) => <span key={item} style={itemStyle}>{item}</span>)}
+          </div>
+        ))}
+      </motion.div>
     </div>
   );
 }

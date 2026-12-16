@@ -4038,3 +4038,11 @@ html,body{max-width:100%;overflow-x:hidden}
  .summary-row{flex-direction:column;gap:4px}.summary-value{text-align:left}
  .toast-container{left:16px;right:16px}
 }
+
+/* Booking page: centred desktop column, no edge clipping */
+.booking-page{width:100%;max-width:1100px;margin-inline:auto;min-width:0}
+.booking-page .step-container,.booking-page .nav-buttons,.booking-page .driving-stepper{max-width:100%}
+.brand-header{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-6)}
+.brand-header img{height:56px;width:auto;max-width:220px;object-fit:contain}
+.brand-header h1{margin:0}
+@media (max-width:768px){.brand-header img{height:44px}}

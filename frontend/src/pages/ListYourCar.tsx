@@ -168,6 +168,7 @@ export function ListYourCar() {
     <div className="lyc-page">
       <section className="lyc-hero">
         <div className="lyc-hero-copy">
+          <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 56, width: 'auto', marginBottom: 16 }} />
           <p className="lyc-kicker">For car owners in Barbados</p>
           <h1>Your car could be earning while it sits.</h1>
           <p className="lyc-lede">

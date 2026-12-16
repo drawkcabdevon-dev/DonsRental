@@ -1060,7 +1060,35 @@ _SHEET_TO_FRONTEND = {
     'invoicesentat': 'invoiceSentAt',
 }
 
-def _fetch_bookings_from_sheet() -> list[dict]:
+# Availability hot-path caches: check-availability was timing out (~20s)
+# because every call re-read the whole Bookings sheet, swept lead expiry
+# and fetched Calendar sequentially, all blocking the event loop.
+_AVAIL_CACHE: dict = {}
+_AVAIL_CACHE_LOCK = threading.Lock()
+_AVAIL_TTL = 30  # seconds; booking creation still re-checks live sheet
+
+def _cached(key, loader, ttl=_AVAIL_TTL):
+    now = time.time()
+    with _AVAIL_CACHE_LOCK:
+        hit = _AVAIL_CACHE.get(key)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+    value = loader()
+    with _AVAIL_CACHE_LOCK:
+        _AVAIL_CACHE[key] = (now, value)
+    return value
+
+def _calendar_event_vehicle_id(event: dict) -> str:
+    """Vehicle id from a booking event description, '' if none stated
+    (maintenance/blocked dates with no vehicle block every vehicle)."""
+    desc = str(event.get('description') or '')
+    m = re.search(r'Vehicle:[^\n]*\(([A-Za-z0-9_-]+)\)', desc)
+    if m:
+        return m.group(1)
+    m = re.search(r'Vehicle:\s*([A-Za-z0-9_-]+)\s*$', desc, re.M)
+    return m.group(1) if m else ''
+
+def _fetch_bookings_from_sheet_live() -> list[dict]:
     if not SPREADSHEET_ID:
         return []
     try:
@@ -1093,6 +1121,9 @@ def _fetch_bookings_from_sheet() -> list[dict]:
     except Exception as e:
         logger.warning("Could not read bookings from sheet: %s", e)
         return []
+
+def _fetch_bookings_from_sheet() -> list[dict]:
+    return _cached('bookings', _fetch_bookings_from_sheet_live)
 
 def _parse_date(d: str) -> Optional[date]:
     try:
@@ -1141,7 +1172,10 @@ def _dates_overlap(a1: date, a2: date, b1: date, b2: date) -> bool:
     return a1 <= b2 and b1 <= a2
 
 def _fetch_calendar_events(start_date: str, end_date: str) -> list:
-    """Fetch events from Google Calendar for the given date range."""
+    """Fetch events from Google Calendar for the given date range (cached)."""
+    return _cached(f'cal:{start_date}:{end_date}', lambda: _fetch_calendar_events_live(start_date, end_date))
+
+def _fetch_calendar_events_live(start_date: str, end_date: str) -> list:
     try:
         svc = _get_calendar()
         # Time range for the query
@@ -1607,6 +1641,9 @@ async def get_vehicles():
 
 @app.post("/api/check-availability-batch")
 async def check_availability_batch(req: dict):
+    return await asyncio.to_thread(_check_availability_batch_sync, req)
+
+def _check_availability_batch_sync(req: dict):
     """Check which dates are booked for a date range (for calendar display)."""
     start_date = req.get("startDate", "")
     end_date = req.get("endDate", "")
@@ -1635,6 +1672,9 @@ async def check_availability_batch(req: dict):
     try:
         cal_events = _fetch_calendar_events(start_date, end_date)
         for event in cal_events:
+            ev_vid = _calendar_event_vehicle_id(event)
+            if vid_filter and ev_vid and ev_vid != vid_filter:
+                continue  # another vehicle's booking must not block this one
             start = event.get('start', {})
             end = event.get('end', {})
             if 'date' in start:
@@ -1660,6 +1700,9 @@ class CheckAvailabilityRequest(BaseModel):
 
 @app.post("/api/check-availability")
 async def check_availability(req: CheckAvailabilityRequest):
+    return await asyncio.to_thread(_check_availability_sync, req)
+
+def _check_availability_sync(req: CheckAvailabilityRequest):
     """Check if a vehicle is available for the requested date range."""
     pickup = _parse_date(req.pickupDate)
     return_d = _parse_date(req.returnDate)
@@ -1685,6 +1728,9 @@ async def check_availability(req: CheckAvailabilityRequest):
     # Check Google Calendar events (maintenance, blocked dates, etc.)
     cal_events = _fetch_calendar_events(req.pickupDate, req.returnDate)
     for event in cal_events:
+        ev_vid = _calendar_event_vehicle_id(event)
+        if ev_vid and ev_vid != req.vehicleId:
+            continue  # another vehicle's booking must not block this one
         start = event.get('start', {})
         end = event.get('end', {})
         
@@ -2928,6 +2974,9 @@ def _append_lead(ref, inquiry_id, vehicle_id, owner_email, expires, urgent) -> b
         logger.error("Lead write failed %s: %s", ref, e)
         return False
 
+def lead_status_label(status: str) -> str:
+    return 'CONFIRMED' if status in ('Accepted', 'Confirmed') else str(status or '').upper()
+
 def _fetch_leads() -> list[dict]:
     if not SPREADSHEET_ID:
         return []
@@ -3084,7 +3133,14 @@ def _decide_lead(lead: dict, action: str) -> dict:
         _notify_renter_decision(b, action == 'accept')
     return {'success': True, 'leadId': ref, 'status': status}
 
-def _expire_leads():
+_LAST_LEAD_SWEEP = [0.0]
+
+def _expire_leads(force: bool = False):
+    # Throttled: availability checks call this on every request.
+    now_ts = time.time()
+    if not force and now_ts - _LAST_LEAD_SWEEP[0] < 60:
+        return
+    _LAST_LEAD_SWEEP[0] = now_ts
     try:
         now = datetime.utcnow()
         for lead in _fetch_leads():
@@ -3197,7 +3253,7 @@ async def owner_me(request: Request):
             continue
         b = _booking_row(lead.get('leadId','')) or {}
         leads.append({'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
-                      'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
+                      'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')), 'expiresAt': lead.get('expiresAt'),
                       'urgent': _truthy(lead.get('urgent')),
                       'customerName': b.get('customerName',''), 'pickupDate': b.get('pickupDate',''),
                       'pickupTime': b.get('pickupTime',''), 'returnDate': b.get('returnDate',''),
@@ -3205,9 +3261,12 @@ async def owner_me(request: Request):
                       'totalDays': b.get('totalDays','')})
     for b in _fetch_bookings_from_sheet():
         if b.get('vehicleId') in vehicle_ids and str(b.get('status','')).lower() == 'confirmed':
-            bookings.append({k: b.get(k,'') for k in
+            row = {k: b.get(k,'') for k in
                 ('bookingId','vehicleId','vehicleName','customerName','pickupDate','pickupTime',
-                 'returnDate','returnTime','totalCost','totalDays','status')})
+                 'returnDate','returnTime','totalCost','totalDays','status')}
+            row.update(_owner_payout_fields(float(b.get('totalCost') or 0)))
+            row['statusLabel'] = lead_status_label(row.get('status',''))
+            bookings.append(row)
     return {'email': email, 'cars': cars, 'leads': leads[::-1], 'bookings': bookings[::-1]}
 
 class OwnerAvailabilityRequest(BaseModel):
@@ -3278,7 +3337,7 @@ async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
     lead = _authorised_lead(request, lead_id, token)
     b = _booking_row(lead_id) or {}
     total = float(b.get('totalCost') or 0)
-    return {'leadId': lead_id, 'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
+    return {'leadId': lead_id, 'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')), 'expiresAt': lead.get('expiresAt'),
             'urgent': _truthy(lead.get('urgent')), 'vehicleId': lead.get('vehicleId'),
             'vehicleName': b.get('vehicleName',''), 'customerName': b.get('customerName',''),
             'ageAtPickup': _age_at(b.get('dateOfBirth',''), b.get('pickupDate','')),
@@ -3313,7 +3372,7 @@ async def owner_lead_respond(lead_id: str, req: LeadRespondRequest, request: Req
 async def admin_leads(request: Request, key: str = ""):
     _require_admin(request, key)
     _expire_leads()
-    return {"leads": _fetch_leads()[::-1]}
+    return {"leads": [{**l, 'statusLabel': lead_status_label(l.get('status',''))} for l in _fetch_leads()[::-1]]}
 
 
 SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth"}

@@ -699,7 +699,7 @@ function App() {
       <header className="site-header">
         <div className="site-header-inner">
             <h1 className="site-header-title">
-              <Zap className="site-header-logo" aria-hidden="true" /> Don's Rental
+              <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 40, width: 'auto' }} />
             </h1>
           {user && (
             <div className="site-header-user">
@@ -734,7 +734,7 @@ function App() {
             />
           } />
           <Route path="/book" element={
-            <>
+            <div className="booking-page">
               <Link to="/" className="booking-back-link">
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Don's Rental
               </Link>
@@ -1178,7 +1178,7 @@ function App() {
             </Button>
           </div>
         )}
-            </>
+            </div>
           } />
           <Route path="*" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />
         </Routes>
@@ -1204,7 +1204,7 @@ function App() {
             <a href="tel:+12462682842">+1 (246) 268-2842</a>
           </p>
           <p className="site-footer-copy">
-            © 2026 Don's Car Rental — Barbados. All rights reserved.
+            © 2026 Don's Rental — Barbados. All rights reserved.
           </p>
         </div>
       </footer>

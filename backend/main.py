@@ -2930,6 +2930,17 @@ def _age_at(date_of_birth: str, on_date: str) -> Optional[int]:
     years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
     return years if 0 < years < 120 else None
 
+COMMISSION_RATE = 0.15  # Don's keeps 15%, owner receives 85%
+
+def _owner_payout_breakdown(total_cost: float):
+    """(commission, owner_payout): owner = 85% of rental total."""
+    payout = round(total_cost * (1 - COMMISSION_RATE), 2)
+    return round(total_cost - payout, 2), payout
+
+def _owner_payout_fields(total_cost: float) -> dict:
+    commission, payout = _owner_payout_breakdown(total_cost)
+    return {'commission': commission, 'ownerPayout': payout}
+
 def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle=None):
     """Booking-card lead email to the owner + pending notice to the renter.
 
@@ -2943,7 +2954,7 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
     vehicle = vehicle or {}
     veh_name = str(vehicle.get('name') or req.vehicleId)
     rate = float(vehicle.get('rate') or 0) or (total_cost / req.totalDays if req.totalDays else 0)
-    payout = total_cost * 0.8
+    commission, payout = _owner_payout_breakdown(total_cost)
     age = _age_at(getattr(req, 'dateOfBirth', ''), req.pickupDate)
     age_text = f"{age} years old at pickup" if age is not None else "Not provided — check licence image"
     licence_text = req.licenseExpiry or "Not provided"
@@ -2960,7 +2971,8 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
                           f"to {req.returnDate} at {req.returnTime}"),
         ("Drop-off location", req.dropoffLocation or "Not stated"),
         ("Rental", f"{req.totalDays} day(s) × Bds${rate:.0f}/day = Bds${total_cost:.0f}"),
-        ("You receive (80%)", f"Bds${payout:.0f}"),
+        ("Don's Rental commission (15%)", f"−Bds${commission:.0f}"),
+        ("You receive (85%)", f"Bds${payout:.0f}"),
         ("Respond by", f"{expires.strftime('%d %b %Y %H:%M')} UTC ({window_h}h window)"),
     ]
     card_rows = "".join(
@@ -3235,7 +3247,7 @@ async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
             'returnDate': b.get('returnDate',''), 'returnTime': b.get('returnTime',''),
             'dropoffLocation': b.get('dropoffLocation',''),
             'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays',''),
-            'ownerPayout': round(total * 0.8, 2)}
+            **_owner_payout_fields(total)}
 
 class LeadRespondRequest(BaseModel):
     action: str

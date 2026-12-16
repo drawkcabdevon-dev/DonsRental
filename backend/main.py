@@ -3440,7 +3440,7 @@ async def admin_leads(request: Request, key: str = ""):
     return {"leads": [{**l, 'statusLabel': lead_status_label(l.get('status',''))} for l in _fetch_leads()[::-1]]}
 
 
-SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth"}
+SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth", "how-it-works"}
 
 # Short-lived because these change on deploy/crawl, not per build.
 _REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json", "seo-routes.json"}

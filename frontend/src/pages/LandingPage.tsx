@@ -624,10 +624,16 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <div style={{ backgroundColor: 'var(--color-charcoal)', border: '4px solid var(--color-yellow)', padding: 'var(--space-12)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 380, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, width: 30, height: 30, borderTop: '4px solid var(--color-yellow)', borderLeft: '4px solid var(--color-yellow)' }} />
               <div style={{ position: 'absolute', bottom: 0, right: 0, width: 30, height: 30, borderBottom: '4px solid var(--color-yellow)', borderRight: '4px solid var(--color-yellow)' }} />
-              <img src="/vehicle.webp" alt="Suzuki Swift rental car" width={360} height={480} loading="lazy" style={{ width: 180, height: 240, objectFit: 'cover', borderRadius: 12, filter: 'drop-shadow(0 15px 25px rgba(0,0,0,0.15))' }} />
+              {/* Licence-snap illustration (no stock/fake licence image):
+                  mirrors the booking flow's upload step. */}
+              <div style={{ padding: 'var(--space-10) var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 320 }}>
+                <Icons.camera style={{ width: 56, height: 56, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-4)' }} />
+                <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 800, color: 'var(--color-white)', textTransform: 'uppercase' }}>Tap to upload or take photo</div>
+                <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginTop: 'var(--space-2)' }}>Your Barbados driver's licence</div>
+              </div>
               <div style={{ marginTop: 'var(--space-6)', display: 'flex', gap: 'var(--space-4)' }}>
                 {['JPEG', 'PNG', 'HEIC'].map((fmt) => (
-                  <span key={fmt} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'var(--color-medium-gray)', padding: '3px 10px', border: '1px solid var(--color-charcoal)' }}>{fmt}</span>
+                  <span key={fmt} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.75)', padding: '3px 10px', border: '1px solid rgba(255,255,255,0.4)' }}>{fmt}</span>
                 ))}
               </div>
             </div>

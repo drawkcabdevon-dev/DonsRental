@@ -4046,3 +4046,8 @@ html,body{max-width:100%;overflow-x:hidden}
 .brand-header img{height:56px;width:auto;max-width:220px;object-fit:contain}
 .brand-header h1{margin:0}
 @media (max-width:768px){.brand-header img{height:44px}}
+
+/* Homepage full-bleed: no white side margins from site-main column */
+.site-main:has(> .landing-page){width:100%;max-width:none;margin:0;padding:0;background-color:var(--color-black)}
+.landing-page{width:100%;max-width:none;margin:0}
+@media(max-width:768px){.site-main:has(> .landing-page){padding:0}.landing-hero{min-height:auto !important;padding:var(--space-10) 0 !important}}

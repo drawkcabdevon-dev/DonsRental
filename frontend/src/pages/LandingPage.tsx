@@ -1,4 +1,4 @@
-import { motion, useInView, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, useInView, AnimatePresence } from 'motion/react';
 import { useRef, useState, useEffect, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
@@ -92,24 +92,15 @@ function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; pre
 /* ─── Marquee ──────────────────────────────────────── */
 const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Insurance Included', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
 function Marquee() {
-  const reduced = useReducedMotion();
   return (
-    <div style={{ overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) 0' }}>
-      {reduced ? (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', flexWrap: 'wrap', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          {MARQUEE.map((item, i) => (
-            <span key={i} style={{ marginRight: 'var(--space-2)' }} aria-hidden={i >= MARQUEE.length}>{item}</span>
-          ))}
-        </span>
-      ) : (
-        <motion.div animate={{ x: ['0%', '-50%'] }} transition={{ duration: 15, repeat: Infinity, ease: 'linear' }} style={{ display: 'flex', width: 'max-content', gap: 'var(--space-12)' }}>
-          {[...MARQUEE, ...MARQUEE].map((item, i) => (
-            <span key={i} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }} aria-hidden={i >= MARQUEE.length}>
-              {item}
-            </span>
-          ))}
-        </motion.div>
-      )}
+    <div style={{ backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) var(--space-4)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 'var(--space-6)', rowGap: 'var(--space-1)', maxWidth: 'var(--max-width-container)', margin: '0 auto' }}>
+        {MARQUEE.map((item) => (
+          <span key={item} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
+            {item}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -374,20 +365,16 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        minHeight: 'auto',
+        padding: 'var(--space-12) 0',
       }}>
         {/* One ambient background gradient */}
         <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(rgba(255,204,0,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,204,0,0.03) 1px, transparent 1px)', backgroundSize: '60px 60px', pointerEvents: 'none' }} />
 
         {/* Center content */}
         <div className="landing-hero-content" style={{ position: 'relative', zIndex: 2, textAlign: 'center', padding: '0 var(--space-6)', maxWidth: 900 }}>
-          {/* Logo */}
-          <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ maxWidth: 'clamp(280px, 50vw, 480px)', height: 'auto', display: 'block', margin: '0 auto' }} />
-
-          {/* Underline */}
-          <div style={{ height: 4, backgroundColor: 'var(--color-yellow)', margin: 'var(--space-6) auto', maxWidth: 200, transformOrigin: 'center' }} />
-
           {/* Tagline */}
-          <h1 style={{ fontSize: 'clamp(1rem, 2.5vw, 1.5rem)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.7)', marginBottom: 'var(--space-2)' }}>
+          <h1 style={{ fontSize: 'clamp(2rem, 7vw, 3.5rem)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.12em', lineHeight: 1.1, color: 'var(--color-white)', marginBottom: 'var(--space-2)' }}>
             Barbados Car Rental
           </h1>
           <p style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', marginBottom: 'var(--space-10)', fontFamily: 'var(--font-mono)' }}>

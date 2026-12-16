@@ -4,9 +4,8 @@ import '../styles/list-your-car.css';
 import { api } from '../services/api';
 
 /* Marketplace — list-your-car landing + owner intake. Submissions POST to
- * /api/owner-inquiries (sheet + email to Devon). Vehicle photos (max 8)
- * upload to GCS first; their URLs/paths ride with the inquiry. Car lists only after
- * Devon reviews and confirms with the owner. */
+ * /api/owner-inquiries. Vehicle photos (max 8) upload first; their
+ * URLs/paths ride with the inquiry. */
 
 const COMMISSION_RATE = 0.2;
 
@@ -41,7 +40,7 @@ type FieldErrors = Partial<Record<keyof IntakeFields, string>>;
 function validate(fields: IntakeFields): FieldErrors {
   const errors: FieldErrors = {};
   if (!fields.ownerName.trim()) errors.ownerName = 'Tell us your name.';
-  if (!fields.phone.trim()) errors.phone = 'A WhatsApp number is how Devon reaches you.';
+  if (!fields.phone.trim()) errors.phone = 'We need a WhatsApp number to reach you about your car.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())) {
     errors.email = 'Email is required — your owner sign-in link and rental requests go there.';
   }
@@ -147,7 +146,7 @@ export function ListYourCar() {
         photoPaths: uploaded.map((u) => u.path),
       });
       setStatus('sent');
-      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). Devon will review your car and call you. Nothing is listed until he confirms with you.${uploaded.length ? ` ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} uploaded.` : ''}`);
+      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). We will be in touch about listing your car.${uploaded.length ? ` ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} uploaded.` : ''}`);
     } catch (err) {
       setStatus('error');
       setStatusMessage(err instanceof Error ? err.message : 'Submission failed. Please try again.');
@@ -177,16 +176,16 @@ export function ListYourCar() {
           <p className="lyc-kicker">For car owners in Barbados</p>
           <h1>Your car could be earning while it sits.</h1>
           <p className="lyc-lede">
-            Don&rsquo;s Rental is opening up to local owners. List your car with us, set your own
-            daily rate, and we bring you the renters. We take a flat 20% commission on each
-            booking — nothing up front.
+            We host your car on our rental site, take over the marketing for it, and send
+            rental requests straight to you. You set your daily rate and decide on every
+            request. We take a flat 20% commission on each booking — nothing up front.
           </p>
           <a className="lyc-cta" href="#list-your-car-form">
             Tell us about your car
           </a>
           <p className="lyc-hero-note">
-            Every car is reviewed by Devon before it goes on the site. Nothing is listed
-            automatically.
+            Every rental is tracked — who the car went to, how many bookings it had, and
+            what it earned — so you always have a record to look back on.
           </p>
         </div>
         <figure className="lyc-hero-photo">
@@ -204,27 +203,83 @@ export function ListYourCar() {
       </section>
 
       <section className="lyc-how" aria-labelledby="lyc-how-heading">
-        <h2 id="lyc-how-heading">How listing works</h2>
+        <h2 id="lyc-how-heading">What we need from you</h2>
         <ol className="lyc-steps">
           <li>
-            <h3>Tell us about the car</h3>
+            <h3>Your details</h3>
             <p>
-              Fill in the short form below and submit your details. Devon gets your
-              inquiry straight away and reviews every car himself.
+              Your name, WhatsApp number, and email. Your email is where rental requests
+              and your owner sign-in link are sent, so use one you check.
             </p>
           </li>
           <li>
-            <h3>Devon reviews it and calls you</h3>
+            <h3>Your car&rsquo;s details</h3>
             <p>
-              We check the car over with you and settle the practical side on that call —
-              payout, insurance, and the owner agreement. None of that is decided by a form.
+              Make, model, year, registration plate, where the car is kept, and the daily
+              rate you would like. Photos help renters choose your car — you can add up to
+              eight with the form below.
             </p>
           </li>
           <li>
-            <h3>Approved cars go on the site</h3>
+            <h3>Anything else that matters</h3>
             <p>
-              Once you&rsquo;re approved, your car is listed at the rate you set. When a booking
-              request comes in, you confirm the car is available before anything is booked.
+              Mileage, condition, and when the car is usually free. The more complete the
+              details, the better we can present and manage your car.
+            </p>
+          </li>
+        </ol>
+
+        <h2>How rentals reach you</h2>
+        <ol className="lyc-steps">
+          <li>
+            <h3>We market and host your car</h3>
+            <p>
+              Your car is listed on our site at the rate you set, and we pay for and manage
+              the marketing that brings renters to it.
+            </p>
+          </li>
+          <li>
+            <h3>You get the rental request</h3>
+            <p>
+              When someone wants your car, the request is sent to you with the renter&rsquo;s
+              details and the dates. Nothing is booked until you accept it.
+            </p>
+          </li>
+          <li>
+            <h3>You stay in control</h3>
+            <p>
+              Accept or decline each request, set your rate, and mark the car unavailable
+              whenever you need it yourself.
+            </p>
+          </li>
+        </ol>
+
+        <h2>Why list with us</h2>
+        <ol className="lyc-steps">
+          <li>
+            <h3>Marketing and management handled</h3>
+            <p>
+              We host the listing, pay for the marketing, and manage the rental side for
+              your car online — bringing you renters without you chasing bookings or
+              keeping paper records.
+            </p>
+          </li>
+          <li>
+            <h3>Every rental tracked</h3>
+            <p>
+              Most car rentals in Barbados are managed offline — sporadic, spontaneous,
+              and with no tracking for future reference. Managed online with us, every
+              booking is recorded: who the car was sent to, how many bookings it had, and
+              when. Proper record-keeping, not memory.
+            </p>
+          </li>
+          <li>
+            <h3>A clear breakdown</h3>
+            <p>
+              See how much your car made each month from its bookings. You receive an
+              invoice and breakdown of everything — bookings, days rented, earnings, and
+              your payout. Full transparency you can keep for future reference, banking,
+              and accounting.
             </p>
           </li>
         </ol>
@@ -232,10 +287,10 @@ export function ListYourCar() {
         <div className="lyc-money">
           <h3>The money, plainly</h3>
           <p>
-            You set the daily rate. Don&rsquo;s Rental keeps 20% of each booking for bringing
-            the renter, handling the booking, and running the site. At Bds$120 a day, that is{' '}
-            <strong>Bds$96 a day to you</strong> and Bds$24 to us. No listing fee, and no
-            commission on days your car does not rent.
+            You set the daily rate. Don&rsquo;s Rental keeps 20% of each booking for hosting
+            and marketing your car, managing rentals, and tracking every booking. At
+            Bds$120 a day, that is <strong>Bds$96 a day to you</strong> and Bds$24 to us.
+            No listing fee, and no commission on days your car does not rent.
           </p>
         </div>
       </section>
@@ -244,7 +299,6 @@ export function ListYourCar() {
         <h2 id="lyc-form-heading">List your car</h2>
         <p className="lyc-form-intro" id="list-your-car-form">
           Want to see your car listed here online? Submit your details if you are interested.
-          Your car is only listed after Devon reviews it and confirms with you.
         </p>
 
         <form className="lyc-form" onSubmit={onSubmit} noValidate>
@@ -337,8 +391,8 @@ export function ListYourCar() {
                   aria-describedby="lyc-photos-hint"
                 />
                 <p className="lyc-hint" id="lyc-photos-hint">
-                  Up to 8 photos. They upload when you submit, so Devon can see the car
-                  before he calls you.
+                  Up to 8 photos. They upload when you submit and are used to present
+                  your car to renters.
                 </p>
                 {photoPreviews.length > 0 && (
                   <ul className="lyc-photo-list">
@@ -368,8 +422,8 @@ export function ListYourCar() {
             {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
           </button>
           <p className="lyc-submit-note">
-            Submitting sends your details to Don&rsquo;s Rental for review. It does not list
-            your car automatically.
+            Submitting sends your details to Don&rsquo;s Rental so we can get your car
+            listed and managed.
           </p>
           {status === 'sent' && <p className="lyc-handoff" role="status">{statusMessage}</p>}
           {status === 'error' && <p className="lyc-error" role="alert">{statusMessage}</p>}

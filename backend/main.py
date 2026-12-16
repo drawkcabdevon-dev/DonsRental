@@ -1445,8 +1445,35 @@ def _log_booking_notification(req: BookingRequest, ref: str):
 
 # ── Google Sheets Integration ──────────────────────────
 
+BOOKING_HEADERS = [
+    'bookingId','status','createdAt','vehicleId','vehicleName',
+    'pickupDate','pickupTime','returnDate','returnTime',
+    'custName','custEmail','custPhone','custAddress',
+    'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
+    'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
+    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
+    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
+]  # 29 columns, A-AC
+
+def _booking_col_letter(i: int) -> str:
+    s = ''
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
 def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, status: str = 'Confirmed') -> bool:
-    """Append a booking row to the Google Sheet. Returns True on success."""
+    """Append a booking row to the Google Sheet. Returns True on success.
+
+    The row is built by header name against the sheet's actual headers:
+    the live Bookings tab predates totalDays (and the trailing licence /
+    driver columns), so a positional 29-value row both overflowed its
+    26-column grid (Sheets rejected the AA header write, failing the
+    append) and shifted values left of their headers. Expand the grid
+    to A-AC before writing any header, add missing headers at the end,
+    then place every value under its own header.
+    """
     if not SPREADSHEET_ID:
         logger.warning("No SPREADSHEET_ID set — skipping sheet write")
         return False
@@ -1467,124 +1494,117 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             total_days = _calculate_days(req.pickupDate, req.returnDate,
                                          req.pickupTime, req.returnTime)
 
-        row = [[
-            ref,
-            status,
-            datetime.utcnow().isoformat(),
-            req.vehicleId or 'v1',
-            vehicle_name,
-            req.pickupDate or '',
-            req.pickupTime or '',
-            req.returnDate or '',
-            req.returnTime or '',
-            req.customerName or '',
-            req.customerEmail or '',
-            req.customerPhone or '',
-            req.customerAddress or '',
-            req.licenseNumber or '',
-            req.licenseExpiry or '',
-            req.licenseIssuer or '',
-            req.licenseClass or '',
-            'pay_on_pickup',
-            total_cost,  # Use server-calculated cost
-            total_days,
-            '',  # invoice_sent_at
-            '',  # notes
-            req.licensePhotoUrl or '',  # licensePhotoUrl
-            req.dateOfBirth or '',  # dateOfBirth
-            req.dropoffLocation or '',  # dropoffLocation
-            req.pickupLocation or '',  # pickupLocation
-            req.licenseIssueDate or '',  # licenseIssueDate
-            req.additionalDriverName or '',  # additionalDriverName
-            req.additionalDriverLicenseNumber or '',  # additionalDriverLicenseNumber
-        ]]
+        values = {
+            'bookingId': ref,
+            'status': status,
+            'createdAt': datetime.utcnow().isoformat(),
+            'vehicleId': req.vehicleId or 'v1',
+            'vehicleName': vehicle_name,
+            'pickupDate': req.pickupDate or '',
+            'pickupTime': req.pickupTime or '',
+            'returnDate': req.returnDate or '',
+            'returnTime': req.returnTime or '',
+            'custName': req.customerName or '',
+            'custEmail': req.customerEmail or '',
+            'custPhone': req.customerPhone or '',
+            'custAddress': req.customerAddress or '',
+            'licenseNum': req.licenseNumber or '',
+            'licenseExpiry': req.licenseExpiry or '',
+            'licenseIssuer': req.licenseIssuer or '',
+            'licenseClass': req.licenseClass or '',
+            'paymentMethod': 'pay_on_pickup',
+            'totalAmount': total_cost,  # server-calculated cost
+            'totalDays': total_days,
+            'invoiceSentAt': '',
+            'notes': '',
+            'licensePhotoUrl': req.licensePhotoUrl or '',
+            'dateOfBirth': req.dateOfBirth or '',
+            'dropoffLocation': req.dropoffLocation or '',
+            'pickupLocation': req.pickupLocation or '',
+            'licenseIssueDate': req.licenseIssueDate or '',
+            'additionalDriverName': req.additionalDriverName or '',
+            'additionalDriverLicenseNumber': req.additionalDriverLicenseNumber or '',
+        }
 
-        # Ensure the Bookings sheet exists and has the correct headers
+        # Ensure the Bookings sheet exists, its grid fits A-AC, and every
+        # BOOKING_HEADERS name is present before writing headers/row.
         with _sheet_creation_lock:
             spreadsheet = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
-            existing = [s['properties']['title'] for s in spreadsheet.get('sheets', [])]
-            if 'Bookings' not in existing:
+            sheets = {s['properties']['title']: s['properties']
+                      for s in spreadsheet.get('sheets', [])}
+            if 'Bookings' not in sheets:
                 try:
                     svc.spreadsheets().batchUpdate(
                         spreadsheetId=SPREADSHEET_ID,
-                        body={'requests': [{'addSheet': {'properties': {'title': 'Bookings'}}}]},
+                        body={'requests': [{'addSheet': {'properties': {
+                            'title': 'Bookings',
+                            'gridProperties': {'columnCount': len(BOOKING_HEADERS)},
+                        }}}]},
                     ).execute()
                 except HttpError as e:
                     if e.resp.status == 403 and 'conditionNotMet' in str(e):
                         logger.info("Bookings sheet created by concurrent request — continuing")
+                        spreadsheet = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+                        sheets = {s['properties']['title']: s['properties']
+                                  for s in spreadsheet.get('sheets', [])}
                     else:
                         raise
-                headers = [[
-                    'bookingId','status','createdAt','vehicleId','vehicleName',
-                    'pickupDate','pickupTime','returnDate','returnTime',
-                    'custName','custEmail','custPhone','custAddress',
-                    'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
-                    'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
-                    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
-                ]]
+            props = sheets.get('Bookings') or {}
+            grid = props.get('gridProperties') or {}
+            if props and int(grid.get('columnCount') or 0) < len(BOOKING_HEADERS):
+                svc.spreadsheets().batchUpdate(
+                    spreadsheetId=SPREADSHEET_ID,
+                    body={'requests': [{'updateSheetProperties': {
+                        'properties': {
+                            'sheetId': props['sheetId'],
+                            'gridProperties': {'columnCount': len(BOOKING_HEADERS)},
+                        },
+                        'fields': 'gridProperties.columnCount',
+                    }}]},
+                ).execute()
+                logger.info("Expanded Bookings grid to %d columns (A-AC)", len(BOOKING_HEADERS))
+            result = svc.spreadsheets().values().get(
+                spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:AC1',
+            ).execute()
+            headers = [h.strip() for h in (result.get('values', [[]])[0] if result.get('values') else [])]
+            while headers and not headers[-1]:
+                headers.pop()
+            if not headers:
+                headers = list(BOOKING_HEADERS)
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
                     range='Bookings!A1',
-                    valueInputOption='USER_ENTERED',
-                    body={'values': headers},
+                    valueInputOption='RAW',
+                    body={'values': [headers]},
                 ).execute()
             else:
-                # Sheet exists - add any missing headers. The row is now
-                # 29 columns wide (A:AC); a sheet created with the default
-                # 26-column grid rejects values.update past column Z
-                # ("exceeds grid limits"), which previously aborted the
-                # whole append before the booking row was written
-                # (sheetSynced=false / lead 502). Expand the grid first,
-                # and never let header repair block the booking write:
-                # append expands the grid itself and writes positionally.
-                try:
-                    bookings_props = next(
-                        s['properties'] for s in spreadsheet.get('sheets', [])
-                        if s['properties']['title'] == 'Bookings'
-                    )
-                    grid_cols = (bookings_props.get('gridProperties') or {}).get('columnCount') or 0
-                    needed_cols = len(row[0])
-                    if grid_cols < needed_cols:
-                        svc.spreadsheets().batchUpdate(
-                            spreadsheetId=SPREADSHEET_ID,
-                            body={'requests': [{'updateSheetProperties': {
-                                'properties': {
-                                    'sheetId': bookings_props['sheetId'],
-                                    'gridProperties': {'columnCount': needed_cols},
-                                },
-                                'fields': 'gridProperties.columnCount',
-                            }}]},
-                        ).execute()
-                        logger.info(
-                            "Expanded Bookings grid from %s to %s columns",
-                            grid_cols, needed_cols,
-                        )
-                    result = svc.spreadsheets().values().get(
-                        spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
+                missing = [h for h in BOOKING_HEADERS if h not in headers]
+                if missing and props and int(grid.get('columnCount') or 0) < len(headers) + len(missing):
+                    svc.spreadsheets().batchUpdate(
+                        spreadsheetId=SPREADSHEET_ID,
+                        body={'requests': [{'updateSheetProperties': {
+                            'properties': {
+                                'sheetId': props['sheetId'],
+                                'gridProperties': {'columnCount': len(headers) + len(missing)},
+                            },
+                            'fields': 'gridProperties.columnCount',
+                        }}]},
                     ).execute()
-                    existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                    for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation', 'licenseIssueDate', 'additionalDriverName', 'additionalDriverLicenseNumber'):
-                      if _h not in existing_headers:
-                        next_col_index = len(existing_headers)
-                        col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
-                        svc.spreadsheets().values().update(
-                            spreadsheetId=SPREADSHEET_ID,
-                            range=f'Bookings!{col_letter}1',
-                            valueInputOption='USER_ENTERED',
-                            body={'values': [[_h]]},
-                        ).execute()
-                        existing_headers.append(_h)
-                        logger.info("Added %s header to existing Bookings sheet", _h)
-                except Exception as e:
-                    logger.warning(
-                        "Bookings header/grid repair failed for %s (continuing to append): %s",
-                        ref, e,
-                    )
+                if missing:
+                    start_col = _booking_col_letter(len(headers))
+                    svc.spreadsheets().values().update(
+                        spreadsheetId=SPREADSHEET_ID,
+                        range=f'Bookings!{start_col}1',
+                        valueInputOption='RAW',
+                        body={'values': [missing]},
+                    ).execute()
+                    headers.extend(missing)
+                    logger.info("Added missing Bookings headers: %s", ', '.join(missing))
 
+        row = [[values.get(h, '') for h in headers]]
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:AZ',
+            range='Bookings!A:AC',
             valueInputOption='RAW',
             body={'values': row},
         ).execute()
@@ -1592,14 +1612,13 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AZ): %s %s",
-            ref, SPREADSHEET_ID, e.resp.status, e.reason,
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AC): %s %s — %s",
+            ref, SPREADSHEET_ID, e.resp.status, e.reason, e,
         )
         return False
     except Exception as e:
-        logger.error("Failed to write booking %s to Google Sheet: %s", ref, e)
+        logger.error("Failed to write booking %s to Google Sheet: %s", ref, e, exc_info=True)
         return False
-
 
 def _find_license_photo_col(svc, spreadsheet_id: str) -> str:
     """Find the column letter for licensePhotoUrl in the Bookings sheet headers."""
@@ -1937,10 +1956,8 @@ async def create_booking(req: BookingRequest):
         window_h = 2 if urgent else 24
         expires = datetime.utcnow() + timedelta(hours=window_h)
         sheet_ok = _append_to_sheet(req, ref, total_cost, status="PendingOwner")
-        if not sheet_ok:
-            raise HTTPException(502, "We could not record your request. Please try again.")
         lead_ok = _append_lead(ref, inquiry_id, req.vehicleId, owner_email, expires, urgent)
-        if not lead_ok:
+        if not sheet_ok or not lead_ok:
             raise HTTPException(502, "We could not record your request. Please try again.")
         _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle)
         return {"success": True, "bookingId": ref, "vehicleId": req.vehicleId,

@@ -1,11 +1,26 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router-dom';
 import '../styles/list-your-car.css';
 import { api } from '../services/api';
 
 /* Marketplace — list-your-car landing + owner intake. Submissions POST to
  * /api/owner-inquiries. Vehicle photos (max 8) upload first; their
- * URLs/paths ride with the inquiry. */
+ * URLs/paths ride with the inquiry.
+ *
+ * Redesign 2026-12-16 (Devon, via Google Stitch direction): real hero,
+ * 85/15 earnings bar that fills on scroll, numbered process panels,
+ * marquee, interactive earnings calculator, example tracking panel,
+ * scroll-driven reveals (grey-to-black text, panels slide up).
+ * Form logic unchanged. Example figures are labelled as examples —
+ * no invented renters or payouts. */
 
 const COMMISSION_RATE = 0.15; // Don's keeps 15%, owner 85%
 
@@ -71,6 +86,64 @@ async function fileToJpegDataUrl(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
+/* Scroll reveal: content starts readable; when it enters view it fades
+ * grey-to-black and slides up once. No observer / reduced motion =
+ * shown as-is. */
+function Reveal({
+  children,
+  className = '',
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setShown(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShown(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`lyc-reveal ${shown ? 'lyc-reveal-shown' : ''} ${className}`}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+const MARQUEE_ITEMS = [
+  'No listing fee',
+  'Flat 15% commission',
+  'You keep 85% of every booking',
+  'Approve every renter',
+  'Pause anytime',
+  'Every rental tracked',
+];
+
+function money(value: number): string {
+  return `Bds$${Math.round(value).toLocaleString('en-GB')}`;
+}
+
 export function ListYourCar() {
   const [fields, setFields] = useState<IntakeFields>(EMPTY_FIELDS);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -78,6 +151,14 @@ export function ListYourCar() {
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
+
+  // Earnings calculator (example only — nothing is submitted from here).
+  const [calcRate, setCalcRate] = useState('120');
+  const [calcDays, setCalcDays] = useState(15);
+  const calcRateNumber = Number(calcRate);
+  const calcValid = Number.isFinite(calcRateNumber) && calcRateNumber > 0;
+  const calcOwnerDay = calcValid ? calcRateNumber * (1 - COMMISSION_RATE) : 0;
+  const calcFeeDay = calcValid ? calcRateNumber * COMMISSION_RATE : 0;
 
   const photoPreviews = useMemo(
     () => photos.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
@@ -166,254 +247,450 @@ export function ListYourCar() {
 
   return (
     <div className="lyc-page">
+      {/* ── Hero ─────────────────────────────────────── */}
       <section className="lyc-hero">
-        <div className="lyc-hero-copy">
-          <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 56, width: 'auto', marginBottom: 16 }} />
-          <p className="lyc-kicker">For car owners in Barbados</p>
-          <h1>Your car could be earning while it sits.</h1>
-          <p className="lyc-lede">
-            We host your car on our rental site, take over the marketing for it, and send
-            rental requests straight to you. You set your daily rate and decide on every
-            request. We take a flat 15% commission on each booking — you keep 85%, nothing up front.
-          </p>
-          <a className="lyc-cta" href="#list-your-car-form">
-            Tell us about your car
-          </a>
-          <p className="lyc-hero-note">
-            Every rental is tracked — who the car went to, how many bookings it had, and
-            what it earned — so you always have a record to look back on.
-          </p>
-        </div>
-        <figure className="lyc-hero-photo">
-          <img
-            src="/vehicle.webp"
-            alt="The Suzuki Swift currently renting through Don's Rental in Barbados"
-            width={800}
-            height={560}
-            fetchPriority="high"
-          />
-          <figcaption>
-            Our own Suzuki Swift rents at Bds$120 a day. Yours sets its own price.
-          </figcaption>
-        </figure>
-      </section>
-
-      <section className="lyc-how" aria-labelledby="lyc-how-heading">
-        <h2 id="lyc-how-heading">What we need from you</h2>
-        <ol className="lyc-steps">
-          <li>
-            <h3>Your details</h3>
-            <p>
-              Your name, WhatsApp number, and email. Your email is where rental requests
-              and your owner sign-in link are sent, so use one you check.
+        <div className="lyc-hero-inner">
+          <Reveal className="lyc-hero-copy">
+            <p className="lyc-kicker-chip">Barbados owner marketplace · 85% to you</p>
+            <h1>
+              Your car could be earning <span className="lyc-highlight">while it sits.</span>
+            </h1>
+            <p className="lyc-lede">
+              We host your car on our rental site, take over the marketing for it, and send
+              rental requests straight to you. You set your daily rate and decide on every
+              request. We take a flat 15% commission on each booking — you keep 85%.
             </p>
-          </li>
-          <li>
-            <h3>Your car&rsquo;s details</h3>
-            <p>
-              Just the make, model, year, and the daily rate you would like. That is all
-              we need to get your car listed.
-            </p>
-          </li>
-          <li>
-            <h3>Your rules for the car</h3>
-            <p>
-              Any rules you have for the vehicle — for example minimum driver age, where
-              it can or cannot go, or anything renters must know. We will hold renters to
-              them.
-            </p>
-          </li>
-        </ol>
-
-        <h2>How rentals reach you</h2>
-        <ol className="lyc-steps">
-          <li>
-            <h3>We market and host your car</h3>
-            <p>
-              Your car is listed on our site at the rate you set, and we pay for and manage
-              the marketing that brings renters to it.
-            </p>
-          </li>
-          <li>
-            <h3>You get the rental request</h3>
-            <p>
-              When someone wants your car, the request is sent to you with the renter&rsquo;s
-              details and the dates. Nothing is booked until you accept it.
-            </p>
-          </li>
-          <li>
-            <h3>You stay in control</h3>
-            <p>
-              Accept or decline each request, set your rate, and mark the car unavailable
-              whenever you need it yourself.
-            </p>
-          </li>
-        </ol>
-
-        <h2>Why list with us</h2>
-        <ol className="lyc-steps">
-          <li>
-            <h3>Marketing and management handled</h3>
-            <p>
-              We host the listing, pay for the marketing, and manage the rental side for
-              your car online — bringing you renters without you chasing bookings or
-              keeping paper records.
-            </p>
-          </li>
-          <li>
-            <h3>Every rental tracked</h3>
-            <p>
-              Most car rentals in Barbados are managed offline — sporadic, spontaneous,
-              and with no tracking for future reference. Managed online with us, every
-              booking is recorded: who the car was sent to, how many bookings it had, and
-              when. Proper record-keeping, not memory.
-            </p>
-          </li>
-          <li>
-            <h3>A clear breakdown</h3>
-            <p>
-              See how much your car made each month from its bookings. You receive an
-              invoice and breakdown of everything — bookings, days rented, earnings, and
-              your payout. Full transparency you can keep for future reference, banking,
-              and accounting.
-            </p>
-          </li>
-        </ol>
-
-        <div className="lyc-money">
-          <h3>The money, plainly</h3>
-          <p>
-            You set the daily rate. Don&rsquo;s Rental keeps 15% of each booking for hosting
-            and marketing your car, managing rentals, and tracking every booking — you
-            keep 85%. At Bds$120 a day, that is <strong>Bds$102 a day to you</strong> and
-            Bds$18 to us. No listing fee, and no commission on days your car does not rent.
-          </p>
+            <div className="lyc-hero-actions">
+              <a className="lyc-cta" href="#list-your-car-form">
+                Tell us about your car <span aria-hidden="true">→</span>
+              </a>
+              <p className="lyc-hero-note">No listing fee · nothing up front</p>
+            </div>
+          </Reveal>
+          <Reveal delay={120}>
+            <figure className="lyc-hero-photo">
+              <img
+                src="/vehicle.webp"
+                alt="The Suzuki Swift currently renting through Don's Rental in Barbados"
+                width={800}
+                height={560}
+                fetchPriority="high"
+              />
+              <figcaption>
+                <span>Our own Suzuki Swift</span>
+                <span className="lyc-price-chip">Bds$120 / day</span>
+              </figcaption>
+            </figure>
+            <p className="lyc-hero-caption">Yours sets its own price.</p>
+          </Reveal>
         </div>
       </section>
 
-      <section className="lyc-form-section" aria-labelledby="lyc-form-heading">
-        <h2 id="lyc-form-heading">List your car</h2>
-        <p className="lyc-form-intro" id="list-your-car-form">
-          Want to see your car listed here online? Submit your details if you are interested.
-        </p>
-
-        <form className="lyc-form" onSubmit={onSubmit} noValidate>
-          {Object.values(errors).some(Boolean) && (
-            <p className="lyc-error-summary" role="alert" tabIndex={-1} ref={errorSummaryRef}>
-              A few details are missing below — nothing has been sent yet.
+      {/* ── Earnings strip ───────────────────────────── */}
+      <section className="lyc-earnings" aria-label="How the money splits">
+        <div className="lyc-earnings-inner">
+          <Reveal>
+            <p className="lyc-earnings-line">
+              Bds$120/day = <span className="lyc-highlight">Bds$102 to you</span>
             </p>
-          )}
-
-          <fieldset>
-            <legend>About you</legend>
-            <div className="lyc-grid">
-              <div className="lyc-field">
-                <label htmlFor="lyc-ownerName">Your name</label>
-                <input {...inputProps('ownerName')} type="text" autoComplete="name" required />
-                {fieldError('ownerName')}
+            <div
+              className="lyc-split-bar"
+              role="img"
+              aria-label="Of every booking, you keep 85 percent and Don's Rental keeps 15 percent"
+            >
+              <div className="lyc-split-owner">
+                <span>85% owner keep (Bds$102)</span>
               </div>
-              <div className="lyc-field">
-                <label htmlFor="lyc-phone">WhatsApp number</label>
-                <input
-                  {...inputProps('phone')}
-                  type="tel"
-                  autoComplete="tel"
-                  inputMode="tel"
-                  placeholder="(246) 555-0123"
-                  required
-                />
-                {fieldError('phone')}
-              </div>
-              <div className="lyc-field lyc-field-wide">
-                <label htmlFor="lyc-email">Email</label>
-                <input {...inputProps('email')} type="email" autoComplete="email" spellCheck={false} />
-                {fieldError('email')}
+              <div className="lyc-split-fee">
+                <span>15%</span>
               </div>
             </div>
-          </fieldset>
+            <p className="lyc-earnings-note">
+              Flat 15% commission. No listing fee, and no commission on days your car does
+              not rent.
+            </p>
+          </Reveal>
+        </div>
+      </section>
 
-          <fieldset>
-            <legend>About the car</legend>
-            <div className="lyc-grid">
-              <div className="lyc-field">
-                <label htmlFor="lyc-make">Make</label>
-                <input {...inputProps('make')} type="text" placeholder="Suzuki" required />
-                {fieldError('make')}
-              </div>
-              <div className="lyc-field">
-                <label htmlFor="lyc-model">Model</label>
-                <input {...inputProps('model')} type="text" placeholder="Swift" required />
-                {fieldError('model')}
-              </div>
-              <div className="lyc-field">
-                <label htmlFor="lyc-year">Year</label>
-                <input {...inputProps('year')} type="number" inputMode="numeric" min={1990} max={2027} placeholder="2019" required />
-                {fieldError('year')}
-              </div>
-              <div className="lyc-field">
-                <label htmlFor="lyc-dailyRate">
-                  Daily rate you&rsquo;d like, Bds$
-                </label>
-                <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
-                {ownerKeeps !== null && !errors.dailyRate && (
-                  <p className="lyc-hint">
-                    At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong>{' '}
-                    (85%) after the 15% commission.
-                  </p>
-                )}
-                {fieldError('dailyRate')}
-              </div>
-              <div className="lyc-field lyc-field-wide">
-                <label htmlFor="lyc-photos">
-                  Photos of the car <span className="lyc-optional">(optional here)</span>
-                </label>
-                <input
-                  id="lyc-photos"
-                  name="photos"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={onPhotos}
-                  aria-describedby="lyc-photos-hint"
-                />
-                <p className="lyc-hint" id="lyc-photos-hint">
-                  Up to 8 photos. They upload when you submit and are used to present
-                  your car to renters.
+      {/* ── How it works ─────────────────────────────── */}
+      <section className="lyc-section" aria-labelledby="lyc-how-heading">
+        <Reveal>
+          <p className="lyc-eyebrow">Process</p>
+          <h2 id="lyc-how-heading">How it works</h2>
+        </Reveal>
+        <ol className="lyc-steps">
+          <li>
+            <Reveal>
+              <div className="lyc-step-panel">
+                <p className="lyc-step-number" aria-hidden="true">01</p>
+                <h3>Your details</h3>
+                <p>
+                  Your name, WhatsApp number, and email. Your email is where rental requests
+                  and your owner sign-in link are sent, so use one you check.
                 </p>
-                {photoPreviews.length > 0 && (
-                  <ul className="lyc-photo-list">
-                    {photoPreviews.map((photo) => (
-                      <li key={photo.name}>
-                        <img src={photo.url} alt="" width={96} height={72} loading="lazy" decoding="async" />
-                        <span>{photo.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <p className="lyc-step-foot">Step 01 / 03</p>
               </div>
-              <div className="lyc-field lyc-field-wide">
-                <label htmlFor="lyc-vehicleRules">
-                  Rules for your vehicle <span className="lyc-optional">(optional)</span>
-                </label>
-                <textarea
-                  {...inputProps('vehicleRules')}
-                  rows={3}
-                  placeholder="For example: drivers 25 and over only, no smoking, Barbados only."
+            </Reveal>
+          </li>
+          <li>
+            <Reveal delay={80}>
+              <div className="lyc-step-panel lyc-step-panel-alt">
+                <p className="lyc-step-number" aria-hidden="true">02</p>
+                <h3>Your car&rsquo;s details</h3>
+                <p>
+                  Make, model, year, photos, and the daily rate you would like — plus any
+                  rules for the car, like minimum driver age or where it can go. We hold
+                  renters to them.
+                </p>
+                <p className="lyc-step-foot">You set the rate</p>
+              </div>
+            </Reveal>
+          </li>
+          <li>
+            <Reveal delay={160}>
+              <div className="lyc-step-panel">
+                <p className="lyc-step-number" aria-hidden="true">03</p>
+                <h3>You approve every request</h3>
+                <p>
+                  We market and host your car. When someone wants it, the request comes to
+                  you with the renter&rsquo;s details and dates. Nothing is booked until you
+                  accept it.
+                </p>
+                <p className="lyc-step-foot">Full control</p>
+              </div>
+            </Reveal>
+          </li>
+        </ol>
+      </section>
+
+      {/* ── Marquee ──────────────────────────────────── */}
+      <div className="lyc-marquee" aria-label={MARQUEE_ITEMS.join('. ')}>
+        <div className="lyc-marquee-track" aria-hidden="true">
+          {[0, 1].map((copy) => (
+            <div className="lyc-marquee-group" key={copy}>
+              {MARQUEE_ITEMS.map((item) => (
+                <span className="lyc-marquee-item" key={item}>
+                  {item} <span className="lyc-marquee-dot">•</span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── The money, plainly ───────────────────────── */}
+      <section className="lyc-section" aria-labelledby="lyc-money-heading">
+        <Reveal>
+          <p className="lyc-eyebrow">Transparent math</p>
+          <h2 id="lyc-money-heading">The money, plainly.</h2>
+          <p className="lyc-section-lede">
+            You set the daily rate. Don&rsquo;s Rental keeps 15% of each booking for hosting
+            and marketing your car, managing rentals, and tracking every booking — you keep
+            85%. Try your own numbers:
+          </p>
+        </Reveal>
+        <Reveal delay={80}>
+          <div className="lyc-calculator">
+            <div className="lyc-calc-controls">
+              <div className="lyc-field">
+                <label htmlFor="lyc-calc-rate">Your daily rate (Bds$)</label>
+                <input
+                  id="lyc-calc-rate"
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  value={calcRate}
+                  onChange={(event) => setCalcRate(event.target.value)}
                 />
               </div>
+              <div className="lyc-field">
+                <label htmlFor="lyc-calc-days">
+                  Days rented per month: <strong>{calcDays} days</strong>
+                </label>
+                <input
+                  id="lyc-calc-days"
+                  type="range"
+                  min={1}
+                  max={30}
+                  step={1}
+                  value={calcDays}
+                  onChange={(event) => setCalcDays(Number(event.target.value))}
+                />
+              </div>
+              <div className="lyc-calc-callouts">
+                <p>
+                  <strong>No listing fee</strong>
+                  <span>Nothing up front to get your car listed.</span>
+                </p>
+                <p>
+                  <strong>No idle commission</strong>
+                  <span>You pay nothing on days your car does not rent.</span>
+                </p>
+              </div>
             </div>
-          </fieldset>
+            <div className="lyc-calc-result" aria-live="polite">
+              <p className="lyc-calc-result-head">
+                <span>You keep 85%</span>
+                <span className="lyc-price-chip">Flat 15% fee</span>
+              </p>
+              <dl>
+                <div>
+                  <dt>Per day to you</dt>
+                  <dd>{calcValid ? money(calcOwnerDay) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>Don&rsquo;s Rental (15%)</dt>
+                  <dd>{calcValid ? `${money(calcFeeDay)} / day` : '—'}</dd>
+                </div>
+              </dl>
+              <p className="lyc-calc-monthly-label">
+                Example — {calcDays} {calcDays === 1 ? 'day' : 'days'} a month
+              </p>
+              <p className="lyc-calc-monthly">
+                <span className="lyc-highlight">
+                  {calcValid ? money(calcOwnerDay * calcDays) : '—'}
+                </span>{' '}
+                <span className="lyc-calc-monthly-note">to you / month</span>
+              </p>
+              <p className="lyc-hint">
+                Example only, at the rate and days above. What your car earns depends on
+                the bookings you accept.
+              </p>
+            </div>
+          </div>
+        </Reveal>
+      </section>
 
-          <button className="lyc-submit" type="submit" disabled={status === 'sending' || status === 'sent'}>
-            {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
-          </button>
-          <p className="lyc-submit-note">
-            Submitting sends your details to Don&rsquo;s Rental so we can get your car
-            listed and managed.
+      {/* ── Tracking / control ───────────────────────── */}
+      <section className="lyc-section" aria-labelledby="lyc-tracking-heading">
+        <Reveal>
+          <p className="lyc-eyebrow">Owner dashboard</p>
+          <h2 id="lyc-tracking-heading">Every rental tracked. Total control.</h2>
+          <p className="lyc-section-lede">
+            Most car rentals in Barbados are managed offline — sporadic, spontaneous, and
+            with no tracking for future reference. Managed online with us, every booking is
+            recorded: who the car was sent to, how many bookings it had, and what it
+            earned. You get a clear monthly breakdown — bookings, days rented, earnings,
+            and your payout — for future reference, banking, and accounting.
           </p>
-          {status === 'sent' && <p className="lyc-handoff" role="status">{statusMessage}</p>}
-          {status === 'error' && <p className="lyc-error" role="alert">{statusMessage}</p>}
-        </form>
+        </Reveal>
+        <Reveal delay={80}>
+          <div className="lyc-dashboard" role="img" aria-label="Example owner dashboard showing tracked rentals, gross amounts, and your 85 percent share">
+            <div className="lyc-dashboard-head">
+              <span>Your car · active listing</span>
+              <span className="lyc-dashboard-example">Example</span>
+            </div>
+            <div className="lyc-dashboard-body">
+              <table className="lyc-dashboard-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Rental</th>
+                    <th scope="col">Gross</th>
+                    <th scope="col">Your 85%</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Example booking · 3 days</td>
+                    <td>Bds$360</td>
+                    <td className="lyc-dashboard-share">Bds$306</td>
+                  </tr>
+                  <tr>
+                    <td>Example booking · 4 days</td>
+                    <td>Bds$480</td>
+                    <td className="lyc-dashboard-share">Bds$408</td>
+                  </tr>
+                  <tr>
+                    <td>Example booking · 5 days</td>
+                    <td>Bds$600</td>
+                    <td className="lyc-dashboard-share">Bds$510</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="lyc-dashboard-side">
+                <p className="lyc-dashboard-side-head">You set your rate &amp; your rules</p>
+                <dl>
+                  <div>
+                    <dt>Daily rate</dt>
+                    <dd>Yours to set</dd>
+                  </div>
+                  <div>
+                    <dt>Availability</dt>
+                    <dd>Pause anytime</dd>
+                  </div>
+                  <div>
+                    <dt>Requests</dt>
+                    <dd>Accept or decline</dd>
+                  </div>
+                </dl>
+                <p className="lyc-dashboard-total">
+                  Example total <strong>Bds$1,224</strong>
+                </p>
+              </div>
+            </div>
+          </div>
+        </Reveal>
+        <Reveal delay={120}>
+          <ul className="lyc-control-list">
+            <li>
+              <h3>Marketing and management handled</h3>
+              <p>
+                We host the listing, pay for the marketing, and manage the rental side
+                online — bringing you renters without you chasing bookings or keeping
+                paper records.
+              </p>
+            </li>
+            <li>
+              <h3>You stay in control</h3>
+              <p>
+                Accept or decline each request, set your rate, and mark the car unavailable
+                whenever you need it yourself.
+              </p>
+            </li>
+            <li>
+              <h3>A record you can keep</h3>
+              <p>
+                Every rental tracked — who the car went to, how many bookings it had, and
+                what it earned — so you always have a record to look back on.
+              </p>
+            </li>
+          </ul>
+        </Reveal>
+      </section>
+
+      {/* ── Intake form ──────────────────────────────── */}
+      <section className="lyc-section lyc-form-section" aria-labelledby="lyc-form-heading">
+        <Reveal>
+          <p className="lyc-eyebrow">Get started</p>
+          <h2 id="lyc-form-heading">Tell us about your car</h2>
+          <p className="lyc-form-intro" id="list-your-car-form">
+            Want to see your car listed here online? Submit your details if you are
+            interested.
+          </p>
+        </Reveal>
+
+        <Reveal delay={80}>
+          <form className="lyc-form" onSubmit={onSubmit} noValidate>
+            {Object.values(errors).some(Boolean) && (
+              <p className="lyc-error-summary" role="alert" tabIndex={-1} ref={errorSummaryRef}>
+                A few details are missing below — nothing has been sent yet.
+              </p>
+            )}
+
+            <fieldset>
+              <legend>About you</legend>
+              <div className="lyc-grid">
+                <div className="lyc-field">
+                  <label htmlFor="lyc-ownerName">Your name</label>
+                  <input {...inputProps('ownerName')} type="text" autoComplete="name" required />
+                  {fieldError('ownerName')}
+                </div>
+                <div className="lyc-field">
+                  <label htmlFor="lyc-phone">WhatsApp number</label>
+                  <input
+                    {...inputProps('phone')}
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    placeholder="(246) 555-0123"
+                    required
+                  />
+                  {fieldError('phone')}
+                </div>
+                <div className="lyc-field lyc-field-wide">
+                  <label htmlFor="lyc-email">Email</label>
+                  <input {...inputProps('email')} type="email" autoComplete="email" spellCheck={false} />
+                  {fieldError('email')}
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>About the car</legend>
+              <div className="lyc-grid">
+                <div className="lyc-field">
+                  <label htmlFor="lyc-make">Make</label>
+                  <input {...inputProps('make')} type="text" placeholder="Suzuki" required />
+                  {fieldError('make')}
+                </div>
+                <div className="lyc-field">
+                  <label htmlFor="lyc-model">Model</label>
+                  <input {...inputProps('model')} type="text" placeholder="Swift" required />
+                  {fieldError('model')}
+                </div>
+                <div className="lyc-field">
+                  <label htmlFor="lyc-year">Year</label>
+                  <input {...inputProps('year')} type="number" inputMode="numeric" min={1990} max={2027} placeholder="2019" required />
+                  {fieldError('year')}
+                </div>
+                <div className="lyc-field">
+                  <label htmlFor="lyc-dailyRate">
+                    Daily rate you&rsquo;d like, Bds$
+                  </label>
+                  <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
+                  {ownerKeeps !== null && !errors.dailyRate && (
+                    <p className="lyc-hint">
+                      At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong>{' '}
+                      (85%) after the 15% commission.
+                    </p>
+                  )}
+                  {fieldError('dailyRate')}
+                </div>
+                <div className="lyc-field lyc-field-wide">
+                  <label htmlFor="lyc-photos">
+                    Photos of the car <span className="lyc-optional">(optional here)</span>
+                  </label>
+                  <div className="lyc-photo-drop">
+                    <input
+                      id="lyc-photos"
+                      name="photos"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={onPhotos}
+                      aria-describedby="lyc-photos-hint"
+                    />
+                    <p className="lyc-hint" id="lyc-photos-hint">
+                      Up to 8 photos. They upload when you submit and are used to present
+                      your car to renters.
+                    </p>
+                  </div>
+                  {photoPreviews.length > 0 && (
+                    <ul className="lyc-photo-list">
+                      {photoPreviews.map((photo) => (
+                        <li key={photo.name}>
+                          <img src={photo.url} alt="" width={96} height={72} loading="lazy" decoding="async" />
+                          <span>{photo.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="lyc-field lyc-field-wide">
+                  <label htmlFor="lyc-vehicleRules">
+                    Rules for your vehicle <span className="lyc-optional">(optional)</span>
+                  </label>
+                  <textarea
+                    {...inputProps('vehicleRules')}
+                    rows={3}
+                    placeholder="For example: drivers 25 and over only, no smoking, Barbados only."
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <button className="lyc-submit" type="submit" disabled={status === 'sending' || status === 'sent'}>
+              {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
+            </button>
+            <p className="lyc-submit-note">
+              Submitting sends your details to Don&rsquo;s Rental so we can get your car
+              listed and managed.
+            </p>
+            {status === 'sent' && <p className="lyc-handoff" role="status">{statusMessage}</p>}
+            {status === 'error' && <p className="lyc-error" role="alert">{statusMessage}</p>}
+          </form>
+        </Reveal>
 
         <p className="lyc-back">
           Just here to rent? <Link to="/book">Book the Swift instead</Link>.
@@ -422,5 +699,3 @@ export function ListYourCar() {
     </div>
   );
 }
-
-export default ListYourCar;

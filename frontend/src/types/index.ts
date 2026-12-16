@@ -12,6 +12,7 @@ export interface Vehicle {
   imageUrl?: string;
   icon?: string;
   features: string[];
+  requiresOwnerConfirmation?: boolean;
 }
 
 export interface PricingPackage {

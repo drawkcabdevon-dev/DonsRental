@@ -77,11 +77,13 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
 interface BookingConfirmationProps {
   bookingRef: string;
   email: string;
+  pendingOwner?: boolean;
+  responseWindowHours?: number;
   photoUrl?: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef }: BookingConfirmationProps) {
+export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef, pendingOwner, responseWindowHours }: BookingConfirmationProps) {
   return (
     <div className="text-center space-y-lg">
       <div className="confirm-checkmark-wrapper" aria-hidden="true">
@@ -90,13 +92,15 @@ export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef }:
           <path d="M14 24l7 7 13-13" stroke="var(--color-yellow)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="confirm-checkmark" fill="none" style={{ animationDelay: '0.4s' }} />
         </svg>
       </div>
-      <h2 ref={headingRef} tabIndex={-1} style={{ outline: 'none' }} className="text-3xl font-extrabold text-uppercase">Booking Confirmed</h2>
+      <h2 ref={headingRef} tabIndex={-1} style={{ outline: 'none' }} className="text-3xl font-extrabold text-uppercase">{pendingOwner ? 'Request Sent' : 'Booking Confirmed'}</h2>
       
       <Card className="border-4 border-bau-yellow bg-bau-off-white confirm-card-enter" aria-labelledby="booking-ref-heading">
         <p id="booking-ref-heading" className="text-sm text-bau-gray text-uppercase font-semibold mb-md">Booking Reference</p>
         <p className="text-2xl font-mono font-bold text-bau-black mb-lg confirm-ref-typein">{bookingRef}</p>
         <p className="text-sm text-bau-gray">
-          A confirmation email has been sent to <span className="font-bold">{email}</span>
+          {pendingOwner
+            ? <>This car is owner-listed, so it is not confirmed yet. Confirmation of booking will come within {responseWindowHours || 24} hours — your dates are held while the owner decides. Updates go to <span className="font-bold">{email}</span></>
+            : <>A confirmation email has been sent to <span className="font-bold">{email}</span></>}
         </p>
       </Card>
 

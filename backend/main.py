@@ -1350,7 +1350,7 @@ def _log_booking_notification(req: BookingRequest, ref: str):
 
 # ── Google Sheets Integration ──────────────────────────
 
-def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0) -> bool:
+def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, status: str = 'Confirmed') -> bool:
     """Append a booking row to the Google Sheet. Returns True on success."""
     if not SPREADSHEET_ID:
         logger.warning("No SPREADSHEET_ID set — skipping sheet write")
@@ -1374,7 +1374,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0) -> bo
 
         row = [[
             ref,
-            'Confirmed',
+            status,
             datetime.utcnow().isoformat(),
             req.vehicleId or 'v1',
             vehicle_name,
@@ -1519,8 +1519,12 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
-    return {"vehicles": [v for v in _fetch_vehicles_from_sheet()
-                         if int(v.get("rate") or 0) > 0]}
+    out=[]
+    for v in _fetch_vehicles_from_sheet():
+        if int(v.get("rate") or 0) > 0:
+            v=dict(v); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            out.append(v)
+    return {"vehicles": out}
 
 @app.post("/api/check-availability-batch")
 async def check_availability_batch(req: dict):
@@ -1532,8 +1536,12 @@ async def check_availability_batch(req: dict):
 
     booked_dates = set()
     try:
-        sheet_bookings = _fetch_bookings_from_sheet()
+        _expire_leads()
+        sheet_bookings = _blocking_bookings()
+        vid_filter = req.get("vehicleId","")
         for b in sheet_bookings:
+            if vid_filter and (b.get("vehicleId","") or b.get("vehicleid","")) != vid_filter:
+                continue
             bp = _parse_date(b.get("pickupDate", "") or b.get("pickupdate", ""))
             br = _parse_date(b.get("returnDate", "") or b.get("returndate", ""))
             if bp and br:
@@ -1582,7 +1590,8 @@ async def check_availability(req: CheckAvailabilityRequest):
         raise HTTPException(400, "Return date must not be before pickup date.")
 
     # Check existing bookings from Sheet
-    sheet_bookings = _fetch_bookings_from_sheet()
+    _expire_leads()
+    sheet_bookings = _blocking_bookings()
     conflicts = []
     for b in sheet_bookings:
         bp = _parse_date(b.get("pickupDate", "") or b.get("pickupdate", ""))
@@ -1681,7 +1690,8 @@ async def create_booking(req: BookingRequest):
     if vehicle is None:
         raise HTTPException(400, "A valid vehicle is required to create a booking.")
     if pickup and return_d:
-        sheet_bookings = _fetch_bookings_from_sheet()
+        _expire_leads()
+        sheet_bookings = _blocking_bookings()
         for b in sheet_bookings:
             bp = _parse_date(b.get("pickupDate", "") or b.get("pickupdate", ""))
             br = _parse_date(b.get("returnDate", "") or b.get("returndate", ""))
@@ -1723,26 +1733,37 @@ async def create_booking(req: BookingRequest):
         "created": datetime.utcnow().isoformat(),
     }
 
-    # Notify
     _log_booking_notification(req, ref)
+    # Owner-listed vehicle: lead, not a booking, until owner accepts.
+    if str(req.vehicleId).startswith("own-"):
+        inquiry_id = "OI-" + req.vehicleId[4:].upper()
+        inquiry = next((o for o in _fetch_owner_inquiries() if o.get("inquiryId")==inquiry_id), {})
+        owner_email = (inquiry.get("email") or OWNER_EMAIL).strip()
+        pickup_dt = datetime.strptime(f"{req.pickupDate} {req.pickupTime}", "%Y-%m-%d %H:%M")
+        urgent = pickup_dt - datetime.now() <= timedelta(hours=48)
+        window_h = 2 if urgent else 24
+        expires = datetime.utcnow() + timedelta(hours=window_h)
+        sheet_ok = _append_to_sheet(req, ref, total_cost, status="PendingOwner")
+        lead_ok = _append_lead(ref, inquiry_id, req.vehicleId, owner_email, expires, urgent)
+        if not sheet_ok or not lead_ok:
+            raise HTTPException(502, "We could not record your request. Please try again.")
+        _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h)
+        return {"success": True, "bookingId": ref, "vehicleId": req.vehicleId,
+                "customerName": req.customerName, "totalDays": days, "totalCost": total_cost,
+                "status": "PendingOwner", "responseDeadline": expires.isoformat()+"Z",
+                "responseWindowHours": window_h, "urgent": urgent,
+                "sheetSynced": sheet_ok, "calendarCreated": False}
     sheet_ok = _append_to_sheet(req, ref, total_cost)
     cal_ok = _add_to_calendar(req, ref)
-
-    # Send emails via Gmail API
     try:
         _send_booking_emails(req, ref, total_cost)
     except Exception as e:
         logger.error("Email sending failed for booking %s: %s", ref, e)
-
     response = {
-        "success": True,
-        "bookingId": ref,
-        "vehicleId": req.vehicleId,
-        "customerName": req.customerName,
-        "totalDays": days,
-        "totalCost": total_cost,
-        "sheetSynced": sheet_ok,
-        "calendarCreated": cal_ok is not None,
+        "success": True, "bookingId": ref, "vehicleId": req.vehicleId,
+        "customerName": req.customerName, "totalDays": days, "totalCost": total_cost,
+        "status": "Confirmed",
+        "sheetSynced": sheet_ok, "calendarCreated": cal_ok is not None,
     }
     if not sheet_ok:
         logger.warning("Booking %s created but Sheet sync FAILED", ref)
@@ -1934,7 +1955,7 @@ def _inquiry_flags(o: dict) -> dict:
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
     if len(rows)<2: return []
     headers=[h.strip() for h in rows[0]]; out=[]
     for row in rows[1:]:
@@ -2011,7 +2032,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
     """
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     for col in ('verified','showOnSite','acceptanceEmailSent'):
@@ -2029,7 +2050,8 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
         if not new_verified:
             new_show=False
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
-        if new_verified and new_show:
+        owner_available=_truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
+        if new_verified and new_show and owner_available:
             _upsert_vehicle(svc, o, vehicle_id)
             status='Listed'
         else:
@@ -2071,7 +2093,7 @@ async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest
         raise HTTPException(400, "Daily rate must be more than Bds$0")
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     if 'dailyRate' not in headers: raise HTTPException(503, "dailyRate column missing")
@@ -2709,7 +2731,395 @@ INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
 # Real React Router routes (frontend/src/App.tsx). Anything else is a 404 —
 # the old behaviour served index.html with a 200 for every unknown path,
 # which is a soft-404 and hides dead URLs from crawlers.
-SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car"}
+# ── Owner leads + magic-link dashboard (test phase, Devon 2026-12-15) ──
+# Renter request for an own-* vehicle = lead, soft-held 24h (2h urgent,
+# pickup within 48h). Owner accepts/declines by email link or dashboard.
+# Magic email link login; request a new link if lost/expired.
+
+SITE_URL = os.environ.get("SITE_URL", "https://rentals.onlineverywhere.com").rstrip("/")
+LEAD_HEADERS = ['leadId','inquiryId','vehicleId','ownerEmail','status','createdAt','expiresAt','decidedAt','urgent']
+AUTH_HEADERS = ['jti','email','purpose','expiresAt','usedAt']
+_NON_BLOCKING = {'declined','expired','cancelled','canceled','rejected'}
+
+def _ensure_tab(svc, title, headers):
+    meta = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+    titles = [sh['properties']['title'] for sh in meta.get('sheets', [])]
+    if title not in titles:
+        try:
+            svc.spreadsheets().batchUpdate(spreadsheetId=SPREADSHEET_ID,
+                body={'requests':[{'addSheet':{'properties':{'title':title}}}]}).execute()
+        except HttpError as e:
+            if not (e.resp.status == 403 and 'conditionNotMet' in str(e)):
+                raise
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID,
+            range=f'{title}!A1', valueInputOption='RAW', body={'values':[headers]}).execute()
+
+def _sheet_rows(svc, title, headers, rng):
+    _ensure_tab(svc, title, headers)
+    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range=rng).execute().get('values', [])
+    if len(rows) < 2:
+        return [], headers
+    hdrs = [h.strip() for h in rows[0]]
+    out = []
+    for idx, row in enumerate(rows[1:], start=2):
+        o = {h: (row[i] if i < len(row) else '') for i, h in enumerate(hdrs)}
+        o['_row'] = idx
+        out.append(o)
+    return out, hdrs
+
+def _set_cell(svc, title, headers, row_idx, col, value):
+    if col not in headers:
+        return
+    svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID,
+        range=f'{title}!{_col_letter(headers.index(col))}{row_idx}',
+        valueInputOption='RAW', body={'values':[[value]]}).execute()
+
+def _make_token(purpose: str, subject: str, ttl_seconds: int) -> str:
+    payload = {'p': purpose, 'sub': subject, 'exp': int(time.time()) + ttl_seconds,
+               'jti': uuid.uuid4().hex}
+    raw = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip('=')
+    sig = hmac.new(_SESSION_SECRET.encode(), f"{purpose}.{raw}".encode(), hashlib.sha256).hexdigest()
+    return f"{raw}.{sig}"
+
+def _verify_token(token: str, purpose: str) -> Optional[dict]:
+    try:
+        raw, sig = (token or '').rsplit('.', 1)
+        expected = hmac.new(_SESSION_SECRET.encode(), f"{purpose}.{raw}".encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        payload = json.loads(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)))
+        if payload.get('p') != purpose or int(payload.get('exp', 0)) < int(time.time()):
+            return None
+        return payload
+    except Exception:
+        return None
+
+def _append_lead(ref, inquiry_id, vehicle_id, owner_email, expires, urgent) -> bool:
+    if not SPREADSHEET_ID:
+        return False
+    try:
+        svc = _get_sheets()
+        _ensure_tab(svc, 'Leads', LEAD_HEADERS)
+        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Leads!A:I',
+            valueInputOption='RAW', body={'values':[[
+                ref, inquiry_id, vehicle_id, owner_email, 'Pending',
+                datetime.utcnow().isoformat(), expires.isoformat(), '', str(bool(urgent)).lower()]]}).execute()
+        return True
+    except Exception as e:
+        logger.error("Lead write failed %s: %s", ref, e)
+        return False
+
+def _fetch_leads() -> list[dict]:
+    if not SPREADSHEET_ID:
+        return []
+    try:
+        rows, _ = _sheet_rows(_get_sheets(), 'Leads', LEAD_HEADERS, 'Leads!A:I')
+        return rows
+    except Exception as e:
+        logger.warning("Leads read failed: %s", e)
+        return []
+
+def _blocking_bookings() -> list[dict]:
+    return [b for b in _fetch_bookings_from_sheet()
+            if str(b.get('status','')).strip().lower() not in _NON_BLOCKING]
+
+def _booking_row(ref: str) -> Optional[dict]:
+    return next((b for b in _fetch_bookings_from_sheet() if b.get('bookingId') == ref), None)
+
+def _set_booking_status(ref: str, status: str):
+    svc = _get_sheets()
+    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Bookings!A:B').execute().get('values', [])
+    for idx, row in enumerate(rows[1:], start=2):
+        if row and row[0] == ref:
+            svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID,
+                range=f'Bookings!B{idx}', valueInputOption='RAW', body={'values':[[status]]}).execute()
+            return
+
+def _req_from_row(b: dict) -> BookingRequest:
+    return BookingRequest(
+        vehicleId=b.get('vehicleId',''), customerName=b.get('customerName','') or 'Customer',
+        customerEmail=b.get('customerEmail',''), customerPhone=b.get('customerPhone','') or '-',
+        customerAddress=b.get('customerAddress',''), pickupDate=b.get('pickupDate',''),
+        pickupTime=b.get('pickupTime','09:00'), returnDate=b.get('returnDate',''),
+        returnTime=b.get('returnTime','17:00'), licenseNumber=b.get('licenseNumber',''),
+        licenseExpiry=b.get('licenseExpiry',''), licenseIssuer=b.get('licenseIssuer',''),
+        licenseClass=b.get('licenseClass',''), totalDays=int(float(b.get('totalDays') or 1)),
+        totalCost=float(b.get('totalCost') or 0), licensePhotoUrl=b.get('licensePhotoUrl',''))
+
+def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h):
+    token = _make_token('lead', ref, window_h * 3600)
+    base = f"{SITE_URL}/owner/leads/{ref}?token={token}"
+    veh = html_escape(req.vehicleId)
+    html = (f"<p>New rental request <b>{ref}</b> for your car ({veh}).</p>"
+            f"<p>{html_escape(req.pickupDate)} {html_escape(req.pickupTime)} to "
+            f"{html_escape(req.returnDate)} {html_escape(req.returnTime)}<br>"
+            f"Total Bds${total_cost:.0f}. Please respond within {window_h} hours "
+            f"(by {expires.strftime('%d %b %H:%M')} UTC).</p>"
+            f"<p><a href='{base}&action=accept'>Accept</a> &nbsp; "
+            f"<a href='{base}&action=decline'>Decline</a></p>"
+            f"<p>Or sign in at {SITE_URL}/owner</p>")
+    _send_gmail(owner_email, f"Rental request {ref} — please respond within {window_h}h", html, html)
+    if req.customerEmail:
+        body = (f"Hi {req.customerName},\n\nYour request {ref} has been sent to the vehicle owner. "
+                f"This is not confirmed yet — confirmation of booking will come within {window_h} hours. "
+                f"Your dates are held while the owner decides.\n\nDon's Rental")
+        _send_gmail(req.customerEmail, f"Request received {ref} — confirmation within {window_h} hours",
+                    body.replace(chr(10), "<br>"), body)
+
+def _notify_renter_decision(b: dict, accepted: bool):
+    email = b.get('customerEmail','')
+    if not email:
+        return
+    ref = b.get('bookingId','')
+    if accepted:
+        _send_customer_confirmation(_req_from_row(b), ref, float(b.get('totalCost') or 0))
+    else:
+        body = (f"Hi {b.get('customerName','')},\n\nSorry — the owner could not confirm request {ref}, "
+                f"so it has not been booked and the hold on your dates is released. "
+                f"Please choose another car or dates at {SITE_URL}/book\n\nDon's Rental")
+        _send_gmail(email, f"Request {ref} not confirmed", body.replace(chr(10), "<br>"), body)
+
+def _decide_lead(lead: dict, action: str) -> dict:
+    """Accept/decline/expire a pending lead. Caller checks authorisation."""
+    ref = lead.get('leadId','')
+    b = _booking_row(ref) or {}
+    svc = _get_sheets()
+    _, hdrs = _sheet_rows(svc, 'Leads', LEAD_HEADERS, 'Leads!A:I')
+    status = {'accept':'Accepted','decline':'Declined','expire':'Expired'}[action]
+    _set_cell(svc, 'Leads', hdrs, lead['_row'], 'status', status)
+    _set_cell(svc, 'Leads', hdrs, lead['_row'], 'decidedAt', datetime.utcnow().isoformat())
+    _set_booking_status(ref, 'Confirmed' if action == 'accept' else status)
+    if action == 'accept' and b:
+        _add_to_calendar(_req_from_row(b), ref)
+    if b:
+        _notify_renter_decision(b, action == 'accept')
+    return {'success': True, 'leadId': ref, 'status': status}
+
+def _expire_leads():
+    try:
+        now = datetime.utcnow()
+        for lead in _fetch_leads():
+            if lead.get('status') != 'Pending':
+                continue
+            try:
+                exp = datetime.fromisoformat(str(lead.get('expiresAt','')).replace('Z',''))
+            except ValueError:
+                continue
+            if exp < now:
+                _decide_lead(lead, 'expire')
+    except Exception as e:
+        logger.warning("Lead expiry sweep failed: %s", e)
+
+# ── Owner auth (magic link) ──
+
+class OwnerLinkRequest(BaseModel):
+    email: str = ""
+
+class OwnerTokenRequest(BaseModel):
+    token: str = ""
+
+def _owner_inquiries(email: str) -> list[dict]:
+    return [o for o in _fetch_owner_inquiries()
+            if str(o.get('email','')).strip().lower() == email.strip().lower()]
+
+def _owner_email_from_cookie(request: Request) -> Optional[str]:
+    payload = _verify_token(request.cookies.get('donsrental_owner_session',''), 'owner-session')
+    return payload.get('sub') if payload else None
+
+def _require_owner(request: Request) -> str:
+    email = _owner_email_from_cookie(request)
+    if not email:
+        raise HTTPException(403, "Forbidden")
+    return email
+
+@app.post("/api/owner/auth/request-link")
+async def owner_request_link(req: OwnerLinkRequest):
+    email = req.email.strip().lower()
+    # Generic response either way: never reveal whether an owner exists.
+    if email and _owner_inquiries(email):
+        token = _make_token('owner-magic', email, 30 * 60)
+        payload = _verify_token(token, 'owner-magic')
+        try:
+            svc = _get_sheets()
+            _ensure_tab(svc, 'OwnerAuth', AUTH_HEADERS)
+            svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='OwnerAuth!A:E',
+                valueInputOption='RAW', body={'values':[[
+                    payload['jti'], email, 'owner-magic',
+                    datetime.utcfromtimestamp(payload['exp']).isoformat(), '']]}).execute()
+        except Exception as e:
+            logger.warning("OwnerAuth write failed: %s", e)
+        link = f"{SITE_URL}/owner/auth?token={token}"
+        body = (f"Hi,\n\nSign in to your Don's Rental owner dashboard:\n{link}\n\n"
+                f"This link expires in 30 minutes and works once. "
+                f"If it expires or you lose it, request a new one at {SITE_URL}/owner\n\nDon's Rental")
+        _send_gmail(email, "Your Don's Rental owner sign-in link", body.replace(chr(10), "<br>"), body)
+    return {"success": True, "message": "If that email is registered, a sign-in link is on its way."}
+
+@app.post("/api/owner/auth/exchange")
+async def owner_exchange(req: OwnerTokenRequest):
+    payload = _verify_token(req.token, 'owner-magic')
+    if not payload:
+        raise HTTPException(401, "This sign-in link is invalid or expired. Request a new one.")
+    # Single-use: consume the jti.
+    try:
+        svc = _get_sheets()
+        rows, hdrs = _sheet_rows(svc, 'OwnerAuth', AUTH_HEADERS, 'OwnerAuth!A:E')
+        match = next((r for r in rows if r.get('jti') == payload.get('jti')), None)
+        if not match or match.get('usedAt'):
+            raise HTTPException(401, "This sign-in link was already used. Request a new one.")
+        _set_cell(svc, 'OwnerAuth', hdrs, match['_row'], 'usedAt', datetime.utcnow().isoformat())
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning("OwnerAuth consume failed: %s", e)
+        raise HTTPException(503, "Sign-in is temporarily unavailable.")
+    from fastapi.responses import JSONResponse
+    resp = JSONResponse({"success": True, "email": payload['sub']})
+    resp.set_cookie("donsrental_owner_session", _make_token('owner-session', payload['sub'], 7 * 86400),
+                    httponly=True, secure=True, samesite="lax", max_age=7 * 86400)
+    return resp
+
+@app.post("/api/owner/auth/logout")
+async def owner_logout():
+    from fastapi.responses import JSONResponse
+    resp = JSONResponse({"success": True})
+    resp.delete_cookie("donsrental_owner_session")
+    return resp
+
+def _owner_car_view(o: dict) -> dict:
+    flags = _inquiry_flags(o)
+    available = _truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
+    return {'inquiryId': o.get('inquiryId'), 'vehicleId': 'own-' + str(o.get('inquiryId','')).replace('OI-','').lower(),
+            'name': f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),
+            'registration': o.get('registration',''), 'dailyRate': o.get('dailyRate',''),
+            'verified': flags['verified'], 'showOnSite': flags['showOnSite'],
+            'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available),
+            'photos': o.get('photos', [])}
+
+@app.get("/api/owner/me")
+async def owner_me(request: Request):
+    email = _require_owner(request)
+    _expire_leads()
+    cars = [_owner_car_view(o) for o in _owner_inquiries(email)]
+    vehicle_ids = {c['vehicleId'] for c in cars}
+    leads, bookings = [], []
+    for lead in _fetch_leads():
+        if lead.get('vehicleId') not in vehicle_ids:
+            continue
+        b = _booking_row(lead.get('leadId','')) or {}
+        leads.append({'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
+                      'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
+                      'urgent': _truthy(lead.get('urgent')),
+                      'customerName': b.get('customerName',''), 'pickupDate': b.get('pickupDate',''),
+                      'pickupTime': b.get('pickupTime',''), 'returnDate': b.get('returnDate',''),
+                      'returnTime': b.get('returnTime',''), 'totalCost': b.get('totalCost',''),
+                      'totalDays': b.get('totalDays','')})
+    for b in _fetch_bookings_from_sheet():
+        if b.get('vehicleId') in vehicle_ids and str(b.get('status','')).lower() == 'confirmed':
+            bookings.append({k: b.get(k,'') for k in
+                ('bookingId','vehicleId','vehicleName','customerName','pickupDate','pickupTime',
+                 'returnDate','returnTime','totalCost','totalDays','status')})
+    return {'email': email, 'cars': cars, 'leads': leads[::-1], 'bookings': bookings[::-1]}
+
+class OwnerAvailabilityRequest(BaseModel):
+    available: bool
+
+def _owner_inquiry_row(email: str, inquiry_id: str):
+    svc = _get_sheets()
+    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values', [])
+    if len(rows) < 2:
+        raise HTTPException(404, "Car not found")
+    headers = [h.strip() for h in rows[0]]
+    for col in ('verified','showOnSite','acceptanceEmailSent','ownerAvailable'):
+        if col not in headers:
+            headers.append(col)
+    svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
+        valueInputOption='RAW', body={'values':[headers]}).execute()
+    for idx, row in enumerate(rows[1:], start=2):
+        o = {h: (row[i] if i < len(row) else '') for i, h in enumerate(headers)}
+        if o.get('inquiryId') == inquiry_id:
+            if str(o.get('email','')).strip().lower() != email.strip().lower():
+                raise HTTPException(403, "Forbidden")
+            return svc, headers, idx, o
+    raise HTTPException(404, "Car not found")
+
+@app.post("/api/owner/cars/{inquiry_id}/availability")
+async def owner_car_availability(inquiry_id: str, req: OwnerAvailabilityRequest, request: Request):
+    email = _require_owner(request)
+    svc, headers, idx, o = _owner_inquiry_row(email, inquiry_id)
+    _set_cell(svc, 'OwnerInquiries', headers, idx, 'ownerAvailable', str(req.available).lower())
+    vehicle_id = 'own-' + inquiry_id.replace('OI-','').lower()
+    flags = _inquiry_flags(o)
+    if req.available and flags['verified'] and flags['showOnSite']:
+        _upsert_vehicle(svc, o, vehicle_id)
+    else:
+        _delete_vehicle_rows(svc, vehicle_id)
+    return {"success": True, "inquiryId": inquiry_id, "available": req.available}
+
+@app.post("/api/owner/cars/{inquiry_id}/rate")
+async def owner_car_rate(inquiry_id: str, req: OwnerInquiryRateRequest, request: Request):
+    email = _require_owner(request)
+    rate = req.dailyRate
+    if not (rate == rate and 0 < rate <= 10000):
+        raise HTTPException(400, "Daily rate must be more than Bds$0")
+    svc, headers, idx, o = _owner_inquiry_row(email, inquiry_id)
+    _set_cell(svc, 'OwnerInquiries', headers, idx, 'dailyRate', rate)
+    o['dailyRate'] = rate
+    flags = _inquiry_flags(o)
+    available = _truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
+    if flags['verified'] and flags['showOnSite'] and available:
+        _upsert_vehicle(svc, o, 'own-' + inquiry_id.replace('OI-','').lower())
+    return {"success": True, "inquiryId": inquiry_id, "dailyRate": rate}
+
+def _authorised_lead(request: Request, lead_id: str, token: str) -> dict:
+    _expire_leads()
+    lead = next((l for l in _fetch_leads() if l.get('leadId') == lead_id), None)
+    if not lead:
+        raise HTTPException(404, "Lead not found")
+    payload = _verify_token(token, 'lead') if token else None
+    if payload and payload.get('sub') == lead_id:
+        return lead
+    email = _owner_email_from_cookie(request)
+    if email and str(lead.get('ownerEmail','')).strip().lower() == email.strip().lower():
+        return lead
+    raise HTTPException(403, "Forbidden")
+
+@app.get("/api/owner/leads/{lead_id}")
+async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
+    lead = _authorised_lead(request, lead_id, token)
+    b = _booking_row(lead_id) or {}
+    return {'leadId': lead_id, 'status': lead.get('status'), 'expiresAt': lead.get('expiresAt'),
+            'urgent': _truthy(lead.get('urgent')), 'vehicleId': lead.get('vehicleId'),
+            'vehicleName': b.get('vehicleName',''), 'customerName': b.get('customerName',''),
+            'pickupDate': b.get('pickupDate',''), 'pickupTime': b.get('pickupTime',''),
+            'returnDate': b.get('returnDate',''), 'returnTime': b.get('returnTime',''),
+            'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays','')}
+
+class LeadRespondRequest(BaseModel):
+    action: str
+    token: str = ""
+
+@app.post("/api/owner/leads/{lead_id}/respond")
+async def owner_lead_respond(lead_id: str, req: LeadRespondRequest, request: Request):
+    if req.action not in ('accept','decline'):
+        raise HTTPException(400, "Action must be accept or decline")
+    lead = _authorised_lead(request, lead_id, req.token)
+    if lead.get('status') != 'Pending':
+        return {'success': True, 'leadId': lead_id, 'status': lead.get('status'), 'alreadyDecided': True}
+    with _distributed_lock('bookings-mutations'):
+        lead = next((l for l in _fetch_leads() if l.get('leadId') == lead_id), lead)
+        if lead.get('status') != 'Pending':
+            return {'success': True, 'leadId': lead_id, 'status': lead.get('status'), 'alreadyDecided': True}
+        return _decide_lead(lead, req.action)
+
+@app.get("/api/admin/leads")
+async def admin_leads(request: Request, key: str = ""):
+    _require_admin(request, key)
+    _expire_leads()
+    return {"leads": _fetch_leads()[::-1]}
+
+
+SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth"}
 
 # Short-lived because these change on deploy/crawl, not per build.
 _REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json", "seo-routes.json"}
@@ -2826,7 +3236,7 @@ if os.path.isdir(FRONTEND_DIR):
                 )
 
         # Real SPA route → index.html with route-specific head metadata
-        if full_path.strip("/") in SPA_ROUTES and os.path.isfile(INDEX_HTML):
+        if (full_path.strip("/") in SPA_ROUTES or full_path.strip("/").startswith("owner/leads/")) and os.path.isfile(INDEX_HTML):
             with open(INDEX_HTML, encoding="utf-8") as index_file:
                 html_content, route_headers = _html_for_route(full_path, index_file.read())
             headers = {"Cache-Control": _static_cache_control("index.html"), **route_headers}

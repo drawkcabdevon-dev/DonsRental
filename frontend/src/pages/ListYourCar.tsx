@@ -42,8 +42,8 @@ function validate(fields: IntakeFields): FieldErrors {
   const errors: FieldErrors = {};
   if (!fields.ownerName.trim()) errors.ownerName = 'Tell us your name.';
   if (!fields.phone.trim()) errors.phone = 'A WhatsApp number is how Devon reaches you.';
-  if (fields.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())) {
-    errors.email = 'That email does not look complete.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())) {
+    errors.email = 'Email is required — your owner sign-in link and rental requests go there.';
   }
   if (!fields.make.trim()) errors.make = 'For example: Suzuki, Toyota, Kia.';
   if (!fields.model.trim()) errors.model = 'For example: Swift, Vitz, Rio.';
@@ -275,7 +275,7 @@ export function ListYourCar() {
                 {fieldError('phone')}
               </div>
               <div className="lyc-field lyc-field-wide">
-                <label htmlFor="lyc-email">Email <span className="lyc-optional">(optional)</span></label>
+                <label htmlFor="lyc-email">Email</label>
                 <input {...inputProps('email')} type="email" autoComplete="email" spellCheck={false} />
                 {fieldError('email')}
               </div>

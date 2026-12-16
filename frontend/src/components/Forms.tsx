@@ -43,7 +43,7 @@ export function PersonalInfoForm({ data, onChange, errors = {} }: PersonalInfoFo
       
       <Textarea
         label="Address"
-        placeholder="123 Main Street, Barbados"
+        placeholder="Your home address"
         value={data.address}
         onChange={(e) => onChange('address', e.target.value)}
         rows={3}
@@ -60,6 +60,9 @@ interface LicenseVerificationFormProps {
     licenseIssuer: string;
     licenseClass: string;
     dateOfBirth?: string;
+    licenseIssueDate?: string;
+    additionalDriverName?: string;
+    additionalDriverLicenseNumber?: string;
     photoUrl?: string;
   };
   onChange: (field: string, value: string) => void;
@@ -74,12 +77,13 @@ export function LicenseVerificationForm({
   errors = {},
   onPhotoCapture,
 }: LicenseVerificationFormProps) {
+  const showCamera = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
   return (
     <div className="space-y-lg">
       <div className="border-4 border-dashed border-bau-black rounded-lg p-2xl text-center">
         <p className="text-lg font-bold text-uppercase mb-lg"><Camera size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Licence Photo</p>
         <p className="text-sm text-bau-gray mb-lg">
-          Upload or take a photo of the front of your driver's licence (JPG or PNG). We save the photo securely with your booking, then try to read the details from it. No photo handy? Enter the details manually below — a photo is still required before you can confirm.
+          Upload a clear photo of the front of your driver's licence (JPG or PNG, up to 5 MB). We save the photo securely with your booking, then try to read the details from it. No photo handy? Enter the details manually below — a photo is still required before you can confirm. The photo is used to verify the driver and kept with the booking record; our Privacy Policy says licence photos are retained for 6 months after the rental and then deleted.
         </p>
         
         <div className="flex gap-md flex-wrap justify-center">
@@ -88,7 +92,7 @@ export function LicenseVerificationForm({
             onClick={() => {
               const input = document.createElement('input');
               input.type = 'file';
-              input.accept = 'image/*';
+              input.accept = 'image/jpeg,image/png';
               input.setAttribute('aria-label', 'Upload a photo of your driver\'s licence');
               input.onchange = (e) => {
                 const file = (e.target as HTMLInputElement).files?.[0];
@@ -134,7 +138,7 @@ export function LicenseVerificationForm({
             <Upload size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> Upload Photo
           </button>
           
-          <button
+          {showCamera && (<button
             type="button"
             onClick={async () => {
               try {
@@ -151,7 +155,7 @@ export function LicenseVerificationForm({
                 video.style.objectFit = 'cover';
                 video.style.zIndex = '9999';
                 video.style.backgroundColor = 'black';
-                video.setAttribute('aria-label', 'Camera viewfinder for license photo');
+                video.setAttribute('aria-label', 'Camera viewfinder for licence photo');
                 document.body.appendChild(video);
 
                 const captureBtn = document.createElement('button');
@@ -231,7 +235,7 @@ export function LicenseVerificationForm({
             className="btn btn-outline btn-lg"
           >
             <Camera size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> Take Photo
-          </button>
+          </button>)}
         </div>
         
         {data.photoUrl && (
@@ -290,6 +294,32 @@ export function LicenseVerificationForm({
         value={data.licenseClass}
         onChange={(e) => onChange('licenseClass', e.target.value)}
               />
+
+      <p className="text-sm text-bau-gray">Drivers must be at least 21 and have held a valid licence for at least one year.</p>
+
+      <Input
+        label="Licence Issue Date *"
+        variant="date"
+        value={data.licenseIssueDate || ''}
+        onChange={(e) => onChange('licenseIssueDate', e.target.value)}
+        error={errors.licenseIssueDate}
+      />
+
+      <hr className="divider-dashed" />
+      <p className="text-sm font-semibold text-uppercase text-bau-gray">Additional driver (optional)</p>
+      <Input
+        label="Additional Driver Name"
+        placeholder="Full name"
+        value={data.additionalDriverName || ''}
+        onChange={(e) => onChange('additionalDriverName', e.target.value)}
+      />
+      <Input
+        label="Additional Driver Licence Number"
+        placeholder="Licence number"
+        value={data.additionalDriverLicenseNumber || ''}
+        onChange={(e) => onChange('additionalDriverLicenseNumber', e.target.value)}
+      />
+      <p className="text-sm text-bau-gray">Only named drivers may drive. We may ask to see the additional driver's licence at pickup.</p>
     </div>
   );
 }

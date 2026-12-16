@@ -23,7 +23,8 @@ import { ListYourCar } from './pages/ListYourCar';
 import { OwnerDashboard, OwnerAuth, OwnerLeadAction } from './pages/OwnerDashboard';
 import { useStepTransition } from './hooks/useAnimations';
 import { useRouteHead } from './hooks/useRouteHead';
-import { Check, X, AlertTriangle, MessageSquare, Calendar, Car, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
+import { Check, X, AlertTriangle, MessageSquare, Calendar, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
+import { BOOKING_TERMS, ageOn, formatBarbadosDate, parseISODate, parseTypedDate, typedDateValue, validLicenceNumber, validPhone } from './lib/booking';
 
 interface Toast {
   id: number;
@@ -88,32 +89,52 @@ function App() {
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5000);
   }, []);
 
-  const [booking, setBooking] = useState<BookingData>({
-    step: 1,
-    pickupTime: '09:00',
-    returnTime: '17:00',
-    pickupLocation: '',
-    dropoffLocation: '',
-    totalDays: 1,
-    totalCost: 0,
+  const [booking, setBooking] = useState<BookingData>(() => {
+    const q = new URLSearchParams(location.search);
+    const pickup = q.get('pickup') || undefined;
+    const ret = q.get('return') || undefined;
+    return {
+      step: 1,
+      pickupDate: parseISODate(pickup) ? pickup : undefined,
+      returnDate: parseISODate(ret) ? ret : undefined,
+      pickupTime: '09:00',
+      returnTime: '17:00',
+      pickupLocation: '',
+      dropoffLocation: '',
+      totalDays: 0,
+      totalCost: 0,
+    };
   });
+  const [typedPickup, setTypedPickup] = useState(() => typedDateValue(booking.pickupDate));
+  const [typedReturn, setTypedReturn] = useState(() => typedDateValue(booking.returnDate));
 
-  const handlePackageSelect = (pkg: PricingPackage) => {
-    const today = new Date();
-    const pickup = new Date(today);
-    pickup.setDate(pickup.getDate() + 1);
-    const ret = new Date(pickup);
-    ret.setDate(ret.getDate() + pkg.days - 1);
-
+  // Hero date search navigates to /book?pickup=..&return=.. while App is
+  // already mounted, so sync valid query dates into the booking state.
+  useEffect(() => {
+    if (location.pathname !== '/book') return;
+    const q = new URLSearchParams(location.search);
+    const pickup = q.get('pickup') || undefined;
+    const ret = q.get('return') || undefined;
+    if (!parseISODate(pickup) && !parseISODate(ret)) return;
     setBooking((prev) => ({
       ...prev,
-      selectedPackage: pkg.id,
-      pickupDate: pickup.toISOString().split('T')[0],
-      returnDate: ret.toISOString().split('T')[0],
-      totalDays: pkg.days,
-      totalCost: pkg.totalCost,
+      pickupDate: parseISODate(pickup) ? pickup : prev.pickupDate,
+      returnDate: parseISODate(ret) ? ret : prev.returnDate,
+    }));
+    if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
+    if (parseISODate(ret)) setTypedReturn(typedDateValue(ret));
+  }, [location.pathname, location.search]);
+
+  const handlePackageSelect = (pkg: PricingPackage) => {
+    // Selecting a package only records the duration; it never invents
+    // dates. Tap again to clear. Package price applies only when the
+    // chosen dates match the package duration (see calculateTotalCost).
+    setBooking((prev) => ({
+      ...prev,
+      selectedPackage: prev.selectedPackage === pkg.id ? undefined : pkg.id,
       vehicleId: prev.vehicleId || 'v1',
     }));
+    setError('');
   };
 
   const handleLicenseScan = async (imageData: string) => {
@@ -405,10 +426,18 @@ function App() {
     return Math.max(1, Math.ceil(elapsedMs / (1000 * 60 * 60 * 24)));
   };
 
+  const appliedPackage = () => {
+    // Packages are priced for the Suzuki Swift (v1) only; owner-listed
+    // vehicles always price at their own daily rate.
+    if (booking.vehicleId && booking.vehicleId !== 'v1') return undefined;
+    return PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage && pkg.days === calculateTotalDays());
+  };
+
   const calculateTotalCost = () => {
     const selectedVehicle = vehicles.find((v) => v.id === booking.vehicleId);
     if (!selectedVehicle) return 0;
-    return calculateTotalDays() * selectedVehicle.rate;
+    const pkg = appliedPackage();
+    return pkg ? pkg.totalCost : calculateTotalDays() * selectedVehicle.rate;
   };
 
   const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -455,12 +484,11 @@ function App() {
       return;
     }
     if (step === 3) {
-      if (!capturedImageData && !booking.licensePhotoUrl) {
-        setError('Please upload a photo of your driver\'s licence to continue — you can enter the details manually first');
-        return;
-      }
-      if (!booking.licenseNumber || !booking.licenseNumber.trim()) {
-        setError('Please confirm your licence number');
+      // Manual entry may continue without a photo; the photo is enforced
+      // before confirmation (step 5 gate), so a missing photo here is not
+      // a dead end.
+      if (!validLicenceNumber(booking.licenseNumber)) {
+        setError('Please enter a valid licence number');
         return;
       }
       if (!booking.licenseExpiry || !booking.licenseExpiry.trim()) {
@@ -473,15 +501,31 @@ function App() {
         setError('Your licence must be valid through your return date');
         return;
       }
-      if (!booking.dateOfBirth) {
+      const age = ageOn(booking.dateOfBirth, parseISODate(booking.pickupDate) || new Date());
+      if (age === null) {
         setError('Please enter your date of birth — drivers must be 21 or over');
         return;
       }
-      const dob = new Date(booking.dateOfBirth);
-      const pickupDay = booking.pickupDate ? new Date(booking.pickupDate) : new Date();
-      const age = pickupDay.getFullYear() - dob.getFullYear() - ((pickupDay.getMonth() < dob.getMonth() || (pickupDay.getMonth() === dob.getMonth() && pickupDay.getDate() < dob.getDate())) ? 1 : 0);
-      if (Number.isNaN(dob.getTime()) || age < 21) {
-        setError('Drivers must be at least 21 years old');
+      if (age < BOOKING_TERMS.minimumDriverAge) {
+        setError(`Drivers must be at least ${BOOKING_TERMS.minimumDriverAge} years old`);
+        return;
+      }
+      const issued = parseISODate(booking.licenseIssueDate);
+      if (!issued) {
+        setError('Please enter the date your licence was issued');
+        return;
+      }
+      const heldYears = ((parseISODate(booking.pickupDate) || new Date()).getTime() - issued.getTime()) / (365.25 * 86400000);
+      if (heldYears < BOOKING_TERMS.minimumLicenceYears) {
+        setError('You must have held your licence for at least one year');
+        return;
+      }
+      if (Boolean(booking.additionalDriverName?.trim()) !== Boolean(booking.additionalDriverLicenseNumber?.trim())) {
+        setError('Please complete both additional-driver fields or leave both blank');
+        return;
+      }
+      if (booking.additionalDriverLicenseNumber && !validLicenceNumber(booking.additionalDriverLicenseNumber)) {
+        setError('Please enter a valid additional-driver licence number');
         return;
       }
     }
@@ -494,8 +538,7 @@ function App() {
         setError('Please enter a valid email address');
         return;
       }
-      const phoneDigits = (booking.customerPhone || '').replace(/\D/g, '');
-      if (phoneDigits.length < 7 || /^0+$/.test(phoneDigits)) {
+      if (!validPhone(booking.customerPhone)) {
         setError('Please enter a valid phone number');
         return;
       }
@@ -761,70 +804,39 @@ function App() {
               </div>
             ) : (
               <>
-                {/* Calendar + Vehicle Selection */}
-                <div className="step-section">
-                  <div className="grid-responsive-2">
-                    <div className="step-column">
-                      <h3 className="step-column-title">
-                        <Calendar size={20} /> Pick a date to start
-                      </h3>
-                      <p className="step-column-desc">
-                        Select a vehicle, then tap your pickup date and return date.
-                        Tap the same date twice for a one-day rental, then press Next.
-                      </p>
-                      <AvailabilityCalendar
-                        onDateSelect={(date) => {
-                          if (!booking.vehicleId) {
-                            setError('Please select a vehicle');
-                            return;
-                          }
-                          setError('');
-                          handleBookingChange('pickupDate', date);
-                          handleBookingChange('returnDate', date);
-                        }}
-                        onRangeSelect={(start, end) => {
-                          if (!booking.vehicleId) {
-                            setError('Please select a vehicle');
-                            return;
-                          }
-                          setError('');
-                          handleBookingChange('pickupDate', start);
-                          handleBookingChange('returnDate', end);
-                        }}
-                        selectedPickup={booking.pickupDate}
-                        selectedReturn={booking.returnDate}
-                      />
-                    </div>
-                    <div className="step-column">
-                      <h3 className="step-column-title">
-                        <Car size={20} /> Or choose a vehicle first
-                      </h3>
-                      <p className="step-column-desc">
-                        Select your car, then pick dates on the next step.
-                      </p>
-                      <div className="vehicle-list">
-                        {vehicles.map((vehicle) => (
-                          <VehicleCard
-                            key={vehicle.id}
-                            vehicle={vehicle}
-                            isSelected={booking.vehicleId === vehicle.id}
-                            onSelect={(v) => handleBookingChange('vehicleId', v.id)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                <p className="section-desc">Book as a guest — no sign-in required. Choose the car first, then your dates on the next step.</p>
+                <div className="vehicle-list">
+                  {vehicles.map((vehicle) => (
+                    <VehicleCard
+                      key={vehicle.id}
+                      vehicle={vehicle}
+                      isSelected={booking.vehicleId === vehicle.id}
+                      onSelect={(v) => handleBookingChange('vehicleId', v.id)}
+                    />
+                  ))}
                 </div>
-
-                <h3 className="section-heading">Quick Packages</h3>
-                <p className="section-desc">
-                  Select a preset package and we'll auto-set your dates. Or tap a calendar date above.
-                </p>
-                <PricingPackages
-                  packages={PRICING_PACKAGES}
-                  selectedId={booking.selectedPackage}
-                  onSelect={handlePackageSelect}
-                />
+                {(!booking.vehicleId || booking.vehicleId === 'v1') && (
+                  <>
+                    <h3 className="section-heading">Quick Packages</h3>
+                    <p className="section-desc">
+                      Optional Suzuki Swift packages. Tap a package to select that rental duration, then choose
+                      matching dates on the next step. Package prices apply only when your selected dates match
+                      the package duration. You can also skip packages and pay the standard daily rate.
+                    </p>
+                    <PricingPackages
+                      packages={PRICING_PACKAGES}
+                      selectedId={booking.selectedPackage}
+                      onSelect={handlePackageSelect}
+                    />
+                    {booking.selectedPackage && (
+                      <p className="section-desc">
+                        Selected: {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.label}.
+                        Choose {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.days} rental
+                        day(s) next, or tap the package again to clear it.
+                      </p>
+                    )}
+                  </>
+                )}
               </>
             )}
           </div>
@@ -834,16 +846,17 @@ function App() {
         {step === 2 && !bookingRef && (
           <div ref={step2Ref} className="step-container">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Select Dates & Pricing</h2>
-            
+            <p className="section-desc">No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.</p>
+
             <div className="step-section">
               <div className="step-form-grid">
                 <div className="step-form-fields">
                   <div className="form-row-2">
                     <Input
-                      label="Pick-up Date *"
-                      variant="date"
-                      value={booking.pickupDate}
-                      onChange={(e) => handleBookingChange('pickupDate', e.target.value)}
+                      label="Pick-up Date (DD/MM/YYYY) *"
+                      placeholder="15/06/2027"
+                      value={typedPickup}
+                      onChange={(e) => { setTypedPickup(e.target.value); handleBookingChange('pickupDate', parseTypedDate(e.target.value) || undefined); }}
                     />
                     
                     <Input
@@ -854,10 +867,10 @@ function App() {
                     />
                     
                     <Input
-                      label="Return Date *"
-                      variant="date"
-                      value={booking.returnDate}
-                      onChange={(e) => handleBookingChange('returnDate', e.target.value)}
+                      label="Return Date (DD/MM/YYYY) *"
+                      placeholder="16/06/2027"
+                      value={typedReturn}
+                      onChange={(e) => { setTypedReturn(e.target.value); handleBookingChange('returnDate', parseTypedDate(e.target.value) || undefined); }}
                     />
                     
                     <Input
@@ -867,7 +880,9 @@ function App() {
                       onChange={(e) => handleBookingChange('returnTime', e.target.value)}
                     />
                   </div>
-                  
+                  {(booking.pickupDate || booking.returnDate) && (
+                    <p className="section-desc">Selected: {formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)}</p>
+                  )}
                   <Input
                     label="Pick-up Location *"
                     placeholder="e.g., Airport, Bridgetown, your hotel"
@@ -890,10 +905,20 @@ function App() {
                     onDateSelect={(date) => {
                       handleBookingChange('pickupDate', date);
                       handleBookingChange('returnDate', date);
+                      setTypedPickup(typedDateValue(date));
+                      setTypedReturn(typedDateValue(date));
                     }}
                     onRangeSelect={(start, end) => {
                       handleBookingChange('pickupDate', start);
                       handleBookingChange('returnDate', end);
+                      setTypedPickup(typedDateValue(start));
+                      setTypedReturn(typedDateValue(end));
+                    }}
+                    onClear={() => {
+                      handleBookingChange('pickupDate', undefined);
+                      handleBookingChange('returnDate', undefined);
+                      setTypedPickup('');
+                      setTypedReturn('');
                     }}
                     selectedPickup={booking.pickupDate}
                     selectedReturn={booking.returnDate}
@@ -921,13 +946,14 @@ function App() {
                 </div>
               )}
               
-              {selectedVehicle && (
+              {selectedVehicle && booking.pickupDate && booking.returnDate && (
                 <div className="step-section">
                   <PricingBreakdown
                     vehicleName={selectedVehicle.name}
                     totalDays={calculateTotalDays()}
                     dailyRate={selectedVehicle.rate}
                     totalCost={calculateTotalCost()}
+                    packageLabel={appliedPackage()?.label}
                   />
                 </div>
               )}
@@ -940,9 +966,8 @@ function App() {
           <div ref={step3Ref} className="step-container">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Driver's Licence</h2>
             <p className="section-desc">
-              Upload or take a photo of your licence. We save the photo first,
-              then try to read the details from it — you can check and correct
-              everything before confirming.
+              Type your licence details manually, or upload a photo and we will try to read them.
+              A licence photo is required before confirmation, but it does not lock manual entry.
             </p>
             {scanningLicense ? (
               <div style={{ marginBottom: 'var(--space-4)' }} role="status" aria-live="polite">
@@ -967,6 +992,9 @@ function App() {
                   licenseIssuer: booking.licenseIssuer || '',
                   licenseClass: booking.licenseClass || '',
                   dateOfBirth: booking.dateOfBirth || '',
+                  licenseIssueDate: booking.licenseIssueDate || '',
+                  additionalDriverName: booking.additionalDriverName || '',
+                  additionalDriverLicenseNumber: booking.additionalDriverLicenseNumber || '',
                   photoUrl: capturedPhotoPreview || undefined,
                 }}
                 onChange={(field, value) => {
@@ -976,6 +1004,9 @@ function App() {
                     licenseIssuer: 'licenseIssuer',
                     licenseClass: 'licenseClass',
                     dateOfBirth: 'dateOfBirth',
+                    licenseIssueDate: 'licenseIssueDate',
+                    additionalDriverName: 'additionalDriverName',
+                    additionalDriverLicenseNumber: 'additionalDriverLicenseNumber',
                   };
                   handleBookingChange(fieldMap[field], value);
                 }}

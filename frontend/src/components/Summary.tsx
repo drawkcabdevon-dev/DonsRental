@@ -32,6 +32,9 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
     { label: 'Licence Expiry', value: formatBookingDate(booking.licenseExpiry), step: 3 },
     { label: 'Licence Issuer', value: booking.licenseIssuer, step: 3 },
     { label: 'Licence Class', value: booking.licenseClass, step: 3 },
+    { label: 'Date of Birth', value: formatBookingDate(booking.dateOfBirth), step: 3 },
+    { label: 'Licence Held Since', value: formatBookingDate(booking.licenseIssueDate), step: 3 },
+    { label: 'Additional Driver', value: booking.additionalDriverName ? `${booking.additionalDriverName} (${booking.additionalDriverLicenseNumber || 'licence to be checked'})` : '', step: 3 },
   ];
 
   return (
@@ -163,6 +166,7 @@ export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef, p
             <button type="button" className="btn btn-outline" onClick={addToCalendar}>Add to calendar</button>
             <button type="button" className="btn btn-outline" onClick={() => window.print()}>Print</button>
             <a className="btn btn-outline" href={`mailto:bookings@onlineverywhere.com?subject=${encodeURIComponent(`Manage or cancel booking ${bookingRef}`)}`}>Manage / cancel</a>
+            <a className="btn btn-outline" href="tel:+12462682842">Call +1 (246) 268-2842</a>
           </div>
         </Card>
       )}

@@ -272,11 +272,15 @@ class BookingRequest(BaseModel):
     pickupLocation: str = ""
     dropoffLocation: str = ""
     vehicleName: str = ""
+    selectedPackage: str = ""
     licenseNumber: str = ""
     licenseExpiry: str = ""
     licenseIssuer: str = ""
     licenseClass: str = ""
     dateOfBirth: str = ""
+    licenseIssueDate: str = ""
+    additionalDriverName: str = ""
+    additionalDriverLicenseNumber: str = ""
     totalDays: int = 1
     totalCost: float = 0
     licensePhotoUrl: str = ""
@@ -298,8 +302,9 @@ class BookingRequest(BaseModel):
     @field_validator("customerPhone")
     @classmethod
     def validate_phone(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ValueError("Phone number is required")
+        digits = re.sub(r"\D", "", v or "")
+        if len(digits) < 7 or len(digits) > 15 or set(digits) == {"0"} or digits == "2460000000":
+            raise ValueError("A valid phone number is required")
         return v.strip()
 
     @field_validator("pickupDate", "returnDate")
@@ -959,10 +964,10 @@ VEHICLES_FALLBACK = [
         "seats": 5,
         "transmission": "automatic",
         "fuelType": "petrol",
-        "description": "Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum. Weekend & weekly specials available.",
+        "description": "Clean, reliable Suzuki Swift for getting around Barbados. Airport pickup, automatic, air conditioning.",
         "imageUrl": "/vehicle.webp",
         "imageUrls": ["/vehicle.webp"],
-        "features": ["Air Conditioning", "2-Day Minimum", "Weekend Specials", "Free Drop-off"],
+        "features": ["Air Conditioning", "Airport Pickup", "Automatic", "5 Seats"],
     }
 ]
 
@@ -1061,7 +1066,7 @@ def _fetch_bookings_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:X',
+            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:AZ',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -1451,6 +1456,9 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             req.dateOfBirth or '',  # dateOfBirth
             req.dropoffLocation or '',  # dropoffLocation
             req.pickupLocation or '',  # pickupLocation
+            req.licenseIssueDate or '',  # licenseIssueDate
+            req.additionalDriverName or '',  # additionalDriverName
+            req.additionalDriverLicenseNumber or '',  # additionalDriverLicenseNumber
         ]]
 
         # Ensure the Bookings sheet exists and has the correct headers
@@ -1475,6 +1483,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                     'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
                     'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
+                    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
                 ]]
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
@@ -1488,7 +1497,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
                 ).execute()
                 existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation'):
+                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation', 'licenseIssueDate', 'additionalDriverName', 'additionalDriverLicenseNumber'):
                   if _h not in existing_headers:
                     next_col_index = len(existing_headers)
                     col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
@@ -1503,7 +1512,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
 
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:Z',
+            range='Bookings!A:AZ',
             valueInputOption='RAW',
             body={'values': row},
         ).execute()
@@ -1511,7 +1520,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:Z): %s %s",
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AZ): %s %s",
             ref, SPREADSHEET_ID, e.resp.status, e.reason,
         )
         return False
@@ -1751,6 +1760,17 @@ async def create_booking(req: BookingRequest):
             or not (req.licensePhotoUrl or "").strip()):
         raise HTTPException(400, "A valid driver's licence is required to create a booking.")
 
+    # Licence-held and additional-driver checks (#39-#43). Issue date is
+    # optional at the API layer (chat/agent bookings may not collect it);
+    # when supplied it must show at least one year held at pickup. Age is
+    # enforced in the web flow (21+) and recorded via dateOfBirth.
+    if (req.licenseIssueDate or "").strip():
+        issued = _parse_date(req.licenseIssueDate)
+        if not issued or (pickup - issued).days < 365:
+            raise HTTPException(400, "You must have held your licence for at least one year.")
+    if bool((req.additionalDriverName or "").strip()) != bool((req.additionalDriverLicenseNumber or "").strip()):
+        raise HTTPException(400, "Please complete both additional-driver fields or leave both blank.")
+
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicleId must never produce a Confirmed $0 booking. The
     # Nov 21 frontend fix only gated the web form; the API accepted
@@ -1778,7 +1798,12 @@ async def create_booking(req: BookingRequest):
     rate = int(vehicle.get("rate", 0))
     if rate <= 0:
         raise HTTPException(400, "Vehicle has no valid rate configured.")
-    total_cost = days * rate
+    # Quick Packages are priced for the Suzuki Swift (v1) only and apply
+    # only when the rental duration matches the package exactly; every
+    # other vehicle/duration prices at the daily rate.
+    pricing_packages = {'2day': (2, 240), '5day': (5, 460), '7day': (7, 650)}
+    package = pricing_packages.get(req.selectedPackage) if req.vehicleId == 'v1' else None
+    total_cost = package[1] if package and package[0] == days else days * rate
 
     # Overwrite client-sent values with server-calculated values
     req.totalDays = days
@@ -2332,6 +2357,10 @@ class ProfileRequest(BaseModel):
     licenseClass: str = ""
     googleId: str = ""
     licensePhotoUrl: str = ""
+    dateOfBirth: str = ""
+    licenseIssueDate: str = ""
+    additionalDriverName: str = ""
+    additionalDriverLicenseNumber: str = ""
 
     @field_validator("email")
     @classmethod

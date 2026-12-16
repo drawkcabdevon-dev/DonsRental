@@ -200,7 +200,8 @@ def _ensure_bookings_sheet(svc):
                         'custName','custEmail','custPhone','custAddress',
                         'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                         'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                        'licensePhotoUrl',
+                        'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
+                        'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
                     ]]},
                 ).execute()
     except Exception as e:
@@ -358,8 +359,8 @@ def get_vehicles() -> list:
     return [
         {'id': 'v1', 'name': 'Suzuki Swift', 'rate': 120, 'type': 'standard',
          'seats': '5', 'transmission': 'automatic',
-         'description': 'Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum.',
-         'features': 'Air Conditioning, 2-Day Minimum, Weekend Specials, Free Drop-off',
+         'description': 'Clean, reliable Suzuki Swift for getting around Barbados. Airport pickup, automatic, air conditioning.',
+         'features': 'Air Conditioning, Airport Pickup, Automatic, 5 Seats',
          'image_url': '/vehicle.webp'},
     ]
 
@@ -650,6 +651,13 @@ def create_booking(
     license_issuer: str,
     license_class: str,
     payment_method: str = 'pay_on_pickup',
+    pickup_location: str = 'Airport',
+    dropoff_location: str = '',
+    selected_package: str = '',
+    date_of_birth: str = '',
+    license_issue_date: str = '',
+    additional_driver_name: str = '',
+    additional_driver_license_number: str = '',
     license_photo_url: str = '',
 ) -> dict:
     """Create a rental booking in the spreadsheet and send confirmation emails.
@@ -670,6 +678,9 @@ def create_booking(
         license_issuer: Issuing authority.
         license_class: License class/type.
         payment_method: pay_on_pickup, bank_transfer.
+        pickup_location: Where the customer picks up (default Airport).
+        dropoff_location: Drop-off location; blank means same as pickup.
+        selected_package: Optional Quick Package id (2day/5day/7day); applies only to the Suzuki Swift when duration matches.
         license_photo_url: Saved licence-photo URL returned by scan_license.
             Required; it must point to the configured licence bucket/prefix.
 
@@ -741,7 +752,16 @@ def create_booking(
     if rate <= 0:
         return {'booking_id': None, 'success': False,
                 'message': f"Vehicle '{vehicle_name}' has no valid rate configured."}
-    total = days * rate
+    # Quick Packages are Suzuki Swift (v1) pricing only, exact duration.
+    packages = {'2day': (2, 240), '5day': (5, 460), '7day': (7, 650)}
+    pkg = packages.get(selected_package) if vehicle_id == 'v1' else None
+    total = pkg[1] if pkg and pkg[0] == days else days * rate
+    vehicle_name = vehicle.get('name') or vehicle_name or 'Suzuki Swift'
+    pickup_location = (pickup_location or 'Airport').strip()
+    dropoff_location = (dropoff_location or pickup_location).strip()
+    if bool((additional_driver_name or '').strip()) != bool((additional_driver_license_number or '').strip()):
+        return {'booking_id': None, 'success': False,
+                'message': 'Please complete both additional-driver fields or leave both blank.'}
 
     row = [
         b_id, 'Confirmed', now,
@@ -749,8 +769,10 @@ def create_booking(
         pickup_date, pickup_time, return_date, return_time,
         customer_name, customer_email, customer_phone, customer_address,
         license_number, license_expiry, license_issuer, license_class,
-        payment_method, total, days, '', '',
-        license_photo_url,
+        payment_method, total, days, '', f'Pickup: {pickup_location}; Drop-off: {dropoff_location}',
+        license_photo_url, date_of_birth or '', dropoff_location, pickup_location,
+        license_issue_date or '', additional_driver_name or '',
+        additional_driver_license_number or '',
     ]
 
     sid = _env('SPREADSHEET_ID')
@@ -761,7 +783,7 @@ def create_booking(
             _ensure_bookings_sheet(svc)
             svc.spreadsheets().values().append(
                 spreadsheetId=sid,
-                range='Bookings!A:W',
+                range='Bookings!A:AZ',
                 valueInputOption='USER_ENTERED',
                 body={'values': [row]},
             ).execute()
@@ -776,7 +798,7 @@ def create_booking(
             vehicle_name, pickup_date, pickup_time,
             return_date, return_time, days, total,
             license_number, license_expiry, license_issuer,
-            payment_method,
+            payment_method, pickup_location,
         )
     except Exception as e:
         logging.warning(f'Email skipped (optional feature): {e}')
@@ -820,9 +842,9 @@ def _send_gmail(to, subject, html_body, text_body=''):
 
 
 def _send_emails(b_id, name, email, vehicle, pu_d, pu_t, re_d, re_t,
-                 days, total, lic_num, lic_exp, lic_iss, pm):
+                 days, total, lic_num, lic_exp, lic_iss, pm, pickup_location='Airport'):
     payment_txt = {
-        'pay_on_pickup': 'Pay when you pick up the vehicle. We accept cash and card.',
+        'pay_on_pickup': f'Pay when you pick up the vehicle at {pickup_location}. We accept cash and card.',
         'bank_transfer': f'Transfer to: Bank: Your Bank | Account: 1234-5678 | Use ref {b_id}',
     }.get(pm, 'Details provided at pickup.')
 
@@ -872,7 +894,7 @@ Total Due: ${total}
 
 Payment: {payment_txt}
 
-License: {lic_num} (exp {lic_exp}) — {lic_iss}
+Licence: {lic_num} (exp {lic_exp}) — {lic_iss}
 
 {cname} — {cphone} — {cemail}"""
 
@@ -969,8 +991,8 @@ BOOKING FLOW — guide the customer step by step:
      keep that exact URL. Also confirm the licence number and expiry date.
      All are mandatory; create_booking refuses a missing/expired licence
      or a booking without the saved licensePhotoUrl.
-  6. Confirm ALL details before booking — summarize everything.
-  7. Call create_booking, passing license_photo_url as the exact
+  6. Confirm pickup location (airport unless another location is agreed), pay-at-pickup payment, and that the driver is at least 21 and has held a licence for at least one year. Confirm ALL details before booking — summarize everything.
+  7. Call create_booking with pickup_location, passing license_photo_url as the exact
      licensePhotoUrl returned by scan_license. Never invent or alter it.
      If not available, suggest alternatives.
   8. Share the booking reference and confirm an invoice was emailed.

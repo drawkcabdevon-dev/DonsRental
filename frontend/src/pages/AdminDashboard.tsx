@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Button, Alert, Spinner } from '../components/index';
-import { Zap, Car, DollarSign, Calendar, Search, ArrowUpDown, Trash2, ChevronUp, ChevronDown, LogOut, X, User, Mail, Phone, MapPin, CreditCard, FileText } from 'lucide-react';
+import { Car, DollarSign, Calendar, Search, ArrowUpDown, Trash2, ChevronUp, ChevronDown, LogOut, X, User, Mail, Phone, MapPin, CreditCard, FileText } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const GOOGLE_CLIENT_ID = '450188951493-kb2oaaugj0esli53sa5hroag335ahkt6.apps.googleusercontent.com';

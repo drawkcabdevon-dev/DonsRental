@@ -779,6 +779,10 @@ app.add_middleware(
     allow_origins=[
         "https://rentals.onlineverywhere.com",
         "https://donsrental-wof62rve3a-ew.a.run.app",
+        # GitHub Pages preview frontend calls this API cross-origin;
+        # without this origin every preview API call fails CORS preflight
+        # (e.g. calendar "Could not load booked dates" on preview only).
+        "https://drawkcabdevon-dev.github.io",
         "http://localhost:5173",
     ],
     allow_methods=["*"],

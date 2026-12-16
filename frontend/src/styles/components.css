@@ -3112,19 +3112,19 @@ h2:focus-visible {
   box-shadow: 4px 4px 0 var(--color-yellow);
 }
 .vehicle-price { font-size: clamp(0.95rem, 4.5vw, 1.125rem); line-height: 1.1; }
-/* Chips shrink/ellipsize inside the fixed-height row instead of forcing
-   the card wider than its container. */
+/* Chips wrap inside the card instead of truncating or forcing the
+   card wider than its container. */
 .vehicle-card__chips .badge {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
 }
 @media (max-width: 480px) {
   /* Phone width: smaller thumb + tighter padding/chips so name, full
-     price and all three chips fit inside the card. Height stays 96px
-     and the skeleton matches, so no layout shift. */
+     price and all three chips fit inside the card. Min-height stays
+     96px and the skeleton matches, so no layout shift in the common case. */
   .vehicle-card {
     gap: var(--space-2) !important;
     padding: var(--space-2) !important;

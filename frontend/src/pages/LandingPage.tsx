@@ -142,7 +142,7 @@ const STEPS = [
             <div key={name} style={{ flex: 1, padding: 10, borderRadius: 8, border: '2px solid var(--color-yellow)', backgroundColor: '#fffef0', textAlign: 'center' }}>
               <div style={{ marginBottom: 6 }}><Icons.car style={{ width: 28, height: 28, stroke: 'var(--color-yellow)' }} /></div>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>{name}</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-yellow)', marginTop: 4 }}>$120</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-yellow)', marginTop: 4 }}>Bds$120</div>
             </div>
           ))}
         </div>
@@ -168,7 +168,7 @@ const STEPS = [
           </div>
         ))}
         <div style={{ padding: 12, backgroundColor: 'var(--color-yellow)', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 14, color: 'var(--color-black)' }}>
-          2 Days × $120 = <strong>Bds$240</strong>
+          2 Days × Bds$120 = <strong>Bds$240</strong>
         </div>
       </div>
     ),
@@ -404,7 +404,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             </a>
           </div>
           <div className="hero-booking-search">
-            <img src={`${import.meta.env.BASE_URL}vehicle.webp`} alt="Suzuki Swift rental car" />
+            <img src="/vehicle.webp" alt="Suzuki Swift rental car" />
             <div>
               <strong>Suzuki Swift — Bds$120/day</strong>
               <span>Airport pickup · Pay at pick-up · Guest booking</span>
@@ -487,7 +487,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--color-dark-gray)', paddingTop: 'var(--space-4)' }}>
                       <div>
-                        <span style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 800, color: 'var(--color-yellow)', fontFamily: 'var(--font-mono)' }}>${v.rate}</span>
+                        <span style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 800, color: 'var(--color-yellow)', fontFamily: 'var(--font-mono)' }}>Bds${v.rate}</span>
                         <span style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginLeft: 'var(--space-2)' }}>/ day</span>
                       </div>
                       <a href="/book" onClick={handleBookNowClick} style={{ backgroundColor: 'var(--color-yellow)', color: 'var(--color-black)', border: 'none', padding: 'var(--space-3) var(--space-6)', fontSize: 'var(--font-size-sm)', fontWeight: 700, fontFamily: 'var(--font-sans)', textTransform: 'uppercase', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>

@@ -23,7 +23,7 @@ import { ListYourCar } from './pages/ListYourCar';
 import { OwnerDashboard, OwnerAuth, OwnerLeadAction } from './pages/OwnerDashboard';
 import { useStepTransition } from './hooks/useAnimations';
 import { useRouteHead } from './hooks/useRouteHead';
-import { Check, X, AlertTriangle, MessageSquare, Calendar, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
+import { Check, X, AlertTriangle, MessageSquare, Calendar, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
 import { BOOKING_TERMS, ageOn, formatBarbadosDate, parseISODate, parseTypedDate, typedDateValue, validLicenceNumber, validPhone } from './lib/booking';
 
 interface Toast {

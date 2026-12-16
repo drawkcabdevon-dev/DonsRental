@@ -26,7 +26,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
     vehicle.seats ? `${vehicle.seats} seats` : '',
     vehicle.transmission || '',
     vehicle.fuelType || '',
-    ...(vehicle.features || []),
+    ...(Array.isArray(vehicle.features) ? vehicle.features : vehicle.features ? [String(vehicle.features)] : []),
   ].filter(Boolean);
 
   return (

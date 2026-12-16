@@ -46,7 +46,12 @@ export const api = {
       const response = await fetch(`${API_BASE}/vehicles`);
       if (!response.ok) throw new Error('Failed to fetch vehicles');
       const data = await response.json();
-      return data.vehicles || [];
+      return (data.vehicles || []).map((v: Vehicle) => ({
+        ...v,
+        features: Array.isArray(v.features)
+          ? v.features
+          : String(v.features || '').split(/[,;|\n]/).map((s) => s.trim()).filter(Boolean),
+      }));
     } catch (error) {
       console.error('API Error:', error);
       // Return fallback vehicle from poster

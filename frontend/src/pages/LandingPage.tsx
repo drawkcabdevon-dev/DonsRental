@@ -302,7 +302,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [heroReturn, setHeroReturn] = useState('');
   const [availChecking, setAvailChecking] = useState(false);
   const [availMessage, setAvailMessage] = useState('');
-  const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean }[] | null>(null);
+  const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean | null }[] | null>(null);
 
   // Homepage availability: check our own Swift first; if it is booked
   // for the chosen dates, suggest the other vehicles that are free.
@@ -328,7 +328,8 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             const result = await api.checkAvailability(heroPickup, heroReturn, vehicle.id);
             return { vehicle, available: result.available };
           } catch {
-            return { vehicle, available: false };
+            // A failed check is not a booking — never report it as booked.
+            return { vehicle, available: null };
           }
         }),
       );
@@ -463,7 +464,16 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               {availMessage && <p className="hero-avail-message" role="status">{availMessage}</p>}
               {availResults && (() => {
                 const own = availResults.find((r) => r.vehicle.id === 'v1');
-                const others = availResults.filter((r) => r.vehicle.id !== 'v1' && r.available);
+                const others = availResults.filter((r) => r.vehicle.id !== 'v1' && r.available === true);
+                if (!own || own.available === null) {
+                  return (
+                    <div className="hero-avail-result" role="status">
+                      <strong>Could not check availability just now.</strong>
+                      <span>Continue to booking and we will confirm your dates there.</span>
+                      <button type="button" onClick={() => bookVehicle('v1')}>Continue to booking</button>
+                    </div>
+                  );
+                }
                 if (own?.available) {
                   return (
                     <div className="hero-avail-result hero-avail-yes" role="status">

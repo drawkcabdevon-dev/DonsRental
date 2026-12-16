@@ -315,11 +315,12 @@ class OwnerInquiryRequest(BaseModel):
     location: str = ""
     dailyRate: Optional[float] = None
     notes: str = ""
+    vehicleRules: str = ""
     photoCount: int = 0
     photoUrls: list[str] = []
     photoPaths: list[str] = []
 
-    @field_validator("ownerName", "phone", "make", "model", "registration", "location")
+    @field_validator("ownerName", "phone", "make", "model")
     @classmethod
     def validate_required(cls, v: str) -> str:
         if not v or not v.strip():
@@ -341,7 +342,7 @@ class OwnerInquiryRequest(BaseModel):
             raise ValueError("Enter a valid vehicle year")
         return v
 
-    @field_validator("notes")
+    @field_validator("notes", "vehicleRules", "registration", "location")
     @classmethod
     def validate_notes(cls, v: str) -> str:
         return (v or "").strip()[:2000]
@@ -1799,17 +1800,27 @@ def _append_owner_inquiry_to_sheet(req: OwnerInquiryRequest, ref: str) -> bool:
                 except HttpError as e:
                     if not (e.resp.status == 403 and 'conditionNotMet' in str(e)):
                         raise
+            existing_rows = svc.spreadsheets().values().get(
+                spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1:Z1').execute().get('values', [])
+            headers = [h.strip() for h in existing_rows[0]] if existing_rows else list(OWNER_INQUIRY_HEADERS)
+            for col in OWNER_INQUIRY_HEADERS + ['vehicleRules']:
+                if col not in headers:
+                    headers.append(col)
             svc.spreadsheets().values().update(
                 spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A1',
-                valueInputOption='USER_ENTERED', body={'values': [OWNER_INQUIRY_HEADERS]},
+                valueInputOption='RAW', body={'values': [headers]},
             ).execute()
-        row = [[ref, 'New', datetime.utcnow().isoformat(), req.ownerName, req.phone,
-                req.email, req.make, req.model, req.year, req.registration.upper(),
-                req.location, req.dailyRate if req.dailyRate is not None else '',
-                req.notes, len(req.photoUrls) or req.photoCount,
-                "\n".join(req.photoUrls), "\n".join(req.photoPaths)]]
+        values = {'inquiryId': ref, 'status': 'New', 'createdAt': datetime.utcnow().isoformat(),
+                  'ownerName': req.ownerName, 'phone': req.phone, 'email': req.email,
+                  'make': req.make, 'model': req.model, 'year': req.year,
+                  'registration': req.registration.upper(), 'location': req.location,
+                  'dailyRate': req.dailyRate if req.dailyRate is not None else '',
+                  'notes': req.notes, 'vehicleRules': req.vehicleRules,
+                  'photoCount': len(req.photoUrls) or req.photoCount,
+                  'photoUrls': "\n".join(req.photoUrls), 'photoPaths': "\n".join(req.photoPaths)}
+        row = [[values.get(h, '') for h in headers]]
         svc.spreadsheets().values().append(
-            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:P',
+            spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z',
             valueInputOption='RAW', body={'values': row},
         ).execute()
         logger.info("Owner inquiry %s written to Google Sheet", ref)
@@ -1826,12 +1837,17 @@ def _send_owner_inquiry_notification(req: OwnerInquiryRequest, ref: str) -> bool
         f"Owner: {req.ownerName}", f"Phone/WhatsApp: {req.phone}",
         f"Email: {req.email or 'not stated'}", "",
         f"Car: {req.year} {req.make} {req.model}",
-        f"Registration: {req.registration.upper()}", f"Location: {req.location}",
         f"Daily rate wanted: {rate}",
         f"Vehicle photos uploaded: {len(req.photoUrls)}",
     ]
     if req.photoUrls:
         lines += ["Photo links (signed, expire in 7 days; paths in sheet are permanent):"] + req.photoUrls
+    if req.registration:
+        lines.append(f"Registration: {req.registration.upper()}")
+    if req.location:
+        lines.append(f"Location: {req.location}")
+    if req.vehicleRules:
+        lines += ["", f"Vehicle rules: {req.vehicleRules}"]
     if req.notes:
         lines += ["", f"Notes: {req.notes}"]
     if SPREADSHEET_ID:
@@ -1959,7 +1975,7 @@ def _inquiry_flags(o: dict) -> dict:
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: return []
     headers=[h.strip() for h in rows[0]]; out=[]
     for row in rows[1:]:
@@ -2036,7 +2052,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
     """
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     for col in ('verified','showOnSite','acceptanceEmailSent'):
@@ -2097,7 +2113,7 @@ async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest
         raise HTTPException(400, "Daily rate must be more than Bds$0")
     if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
     svc=_get_sheets()
-    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values',[])
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
     if len(rows)<2: raise HTTPException(404, "Inquiry not found")
     headers=[h.strip() for h in rows[0]]
     if 'dailyRate' not in headers: raise HTTPException(503, "dailyRate column missing")
@@ -3087,7 +3103,7 @@ class OwnerAvailabilityRequest(BaseModel):
 
 def _owner_inquiry_row(email: str, inquiry_id: str):
     svc = _get_sheets()
-    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:T').execute().get('values', [])
+    rows = svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values', [])
     if len(rows) < 2:
         raise HTTPException(404, "Car not found")
     headers = [h.strip() for h in rows[0]]

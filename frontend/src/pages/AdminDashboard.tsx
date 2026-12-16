@@ -29,7 +29,7 @@ interface Booking {
   status: string;
 }
 
-interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; photos:string[]; verified?:boolean; showOnSite?:boolean; }
+interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; vehicleRules?:string; photos:string[]; verified?:boolean; showOnSite?:boolean; }
 type SortKey = 'bookingId' | 'customerName' | 'vehicleId' | 'pickupDate' | 'returnDate' | 'totalDays' | 'totalCost';
 
 export function AdminDashboard() {
@@ -388,9 +388,9 @@ export function AdminDashboard() {
               <div style={{display:'flex',gap:'var(--space-4)',flexWrap:'wrap',minWidth:0}}>
                 {(q.photos||[]).slice(0,4).map((src,pi)=><a key={pi} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Vehicle" style={{width:112,height:84,objectFit:'cover',border:'2px solid var(--color-charcoal)',display:'block'}} /></a>)}
                 <div>
-                  <div style={{fontWeight:'var(--font-weight-extrabold)'}}>{q.year} {q.make} {q.model} — {q.registration}</div>
+                  <div style={{fontWeight:'var(--font-weight-extrabold)'}}>{q.year} {q.make} {q.model}{q.registration ? ` — ${q.registration}` : ''}</div>
                   <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)'}}>{q.inquiryId} · {q.ownerName} · {q.phone} {q.email}</div>
-                  <div style={{fontSize:'var(--font-size-sm)'}}>{q.location} · {q.dailyRate?`Bds$${q.dailyRate}/day`:'Rate not stated'}</div>
+                  <div style={{fontSize:'var(--font-size-sm)'}}>{q.location ? `${q.location} · ` : ''}{q.dailyRate?`Bds$${q.dailyRate}/day`:'Rate not stated'}</div>
                   <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,flexWrap:'wrap'}}>
                     <label htmlFor={`rate-${q.inquiryId}`} style={{fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase'}}>Daily rate Bds$</label>
                     <input id={`rate-${q.inquiryId}`} type="number" inputMode="decimal" min={1} step="1" placeholder="120"
@@ -405,6 +405,7 @@ export function AdminDashboard() {
                     </button>
                     {listed && <span style={{fontSize:'var(--font-size-xs)',color:'var(--color-dark-gray)'}}>Updates site listing</span>}
                   </div>
+                  {q.vehicleRules && <div style={{fontSize:'var(--font-size-sm)',maxWidth:520}}><strong>Vehicle rules:</strong> {q.vehicleRules}</div>}
                   {q.notes && <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)',maxWidth:520}}>{q.notes}</div>}
                 </div>
               </div>

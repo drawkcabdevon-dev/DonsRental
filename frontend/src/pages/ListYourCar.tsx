@@ -16,10 +16,8 @@ interface IntakeFields {
   make: string;
   model: string;
   year: string;
-  registration: string;
-  location: string;
   dailyRate: string;
-  notes: string;
+  vehicleRules: string;
 }
 
 const EMPTY_FIELDS: IntakeFields = {
@@ -29,10 +27,8 @@ const EMPTY_FIELDS: IntakeFields = {
   make: '',
   model: '',
   year: '',
-  registration: '',
-  location: '',
   dailyRate: '',
-  notes: '',
+  vehicleRules: '',
 };
 
 type FieldErrors = Partial<Record<keyof IntakeFields, string>>;
@@ -50,11 +46,9 @@ function validate(fields: IntakeFields): FieldErrors {
   if (!fields.year.trim() || !Number.isInteger(year) || year < 1990 || year > 2027) {
     errors.year = 'Enter the year, for example 2019.';
   }
-  if (!fields.registration.trim()) errors.registration = 'The plate number on the car.';
-  if (!fields.location.trim()) errors.location = 'Parish or area where the car is kept.';
-  if (fields.dailyRate.trim()) {
-    const rate = Number(fields.dailyRate);
-    if (!Number.isFinite(rate) || rate <= 0) errors.dailyRate = 'Enter a daily rate in Bds$, or leave it blank.';
+  const rate = Number(fields.dailyRate);
+  if (!fields.dailyRate.trim() || !Number.isFinite(rate) || rate <= 0) {
+    errors.dailyRate = 'Enter the daily rate you would like, in Bds$.';
   }
   return errors;
 }
@@ -137,10 +131,11 @@ export function ListYourCar() {
         make: fields.make.trim(),
         model: fields.model.trim(),
         year: Number(fields.year),
-        registration: fields.registration.trim().toUpperCase(),
-        location: fields.location.trim(),
-        dailyRate: fields.dailyRate.trim() ? Number(fields.dailyRate) : null,
-        notes: fields.notes.trim(),
+        registration: '',
+        location: '',
+        dailyRate: Number(fields.dailyRate),
+        notes: '',
+        vehicleRules: fields.vehicleRules.trim(),
         photoCount: uploaded.length,
         photoUrls: uploaded.map((u) => u.url),
         photoPaths: uploaded.map((u) => u.path),
@@ -215,16 +210,16 @@ export function ListYourCar() {
           <li>
             <h3>Your car&rsquo;s details</h3>
             <p>
-              Make, model, year, registration plate, where the car is kept, and the daily
-              rate you would like. Photos help renters choose your car — you can add up to
-              eight with the form below.
+              Just the make, model, year, and the daily rate you would like. That is all
+              we need to get your car listed.
             </p>
           </li>
           <li>
-            <h3>Anything else that matters</h3>
+            <h3>Your rules for the car</h3>
             <p>
-              Mileage, condition, and when the car is usually free. The more complete the
-              details, the better we can present and manage your car.
+              Any rules you have for the vehicle — for example minimum driver age, where
+              it can or cannot go, or anything renters must know. We will hold renters to
+              them.
             </p>
           </li>
         </ol>
@@ -355,20 +350,10 @@ export function ListYourCar() {
                 {fieldError('year')}
               </div>
               <div className="lyc-field">
-                <label htmlFor="lyc-registration">Registration plate</label>
-                <input {...inputProps('registration')} type="text" autoCapitalize="characters" spellCheck={false} required />
-                {fieldError('registration')}
-              </div>
-              <div className="lyc-field">
-                <label htmlFor="lyc-location">Where the car is kept</label>
-                <input {...inputProps('location')} type="text" placeholder="Parish or area" required />
-                {fieldError('location')}
-              </div>
-              <div className="lyc-field">
                 <label htmlFor="lyc-dailyRate">
-                  Daily rate you&rsquo;d like, Bds$ <span className="lyc-optional">(optional)</span>
+                  Daily rate you&rsquo;d like, Bds$
                 </label>
-                <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" />
+                <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
                 {ownerKeeps !== null && !errors.dailyRate && (
                   <p className="lyc-hint">
                     At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong> after
@@ -406,13 +391,13 @@ export function ListYourCar() {
                 )}
               </div>
               <div className="lyc-field lyc-field-wide">
-                <label htmlFor="lyc-notes">
-                  Anything else <span className="lyc-optional">(optional)</span>
+                <label htmlFor="lyc-vehicleRules">
+                  Rules for your vehicle <span className="lyc-optional">(optional)</span>
                 </label>
                 <textarea
-                  {...inputProps('notes')}
+                  {...inputProps('vehicleRules')}
                   rows={3}
-                  placeholder="Mileage, condition, when it is usually free — whatever matters."
+                  placeholder="For example: drivers 25 and over only, no smoking, Barbados only."
                 />
               </div>
             </div>

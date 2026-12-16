@@ -401,8 +401,7 @@ export function ChatWidget() {
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           )}
         </svg>
-        {!isOpen && messages.some(m => m.role === 'assistant') && <span className="chat-badge">1</span>}
-      </button>
+              </button>
 
       <div className="chat-window">
         <div className="chat-header">

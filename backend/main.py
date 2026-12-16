@@ -269,12 +269,18 @@ class BookingRequest(BaseModel):
     pickupTime: str = ""
     returnDate: str = ""
     returnTime: str = ""
+    pickupLocation: str = ""
     dropoffLocation: str = ""
+    vehicleName: str = ""
+    selectedPackage: str = ""
     licenseNumber: str = ""
     licenseExpiry: str = ""
     licenseIssuer: str = ""
     licenseClass: str = ""
     dateOfBirth: str = ""
+    licenseIssueDate: str = ""
+    additionalDriverName: str = ""
+    additionalDriverLicenseNumber: str = ""
     totalDays: int = 1
     totalCost: float = 0
     licensePhotoUrl: str = ""
@@ -296,8 +302,9 @@ class BookingRequest(BaseModel):
     @field_validator("customerPhone")
     @classmethod
     def validate_phone(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ValueError("Phone number is required")
+        digits = re.sub(r"\D", "", v or "")
+        if len(digits) < 7 or len(digits) > 15 or set(digits) == {"0"} or digits == "2460000000":
+            raise ValueError("A valid phone number is required")
         return v.strip()
 
     @field_validator("pickupDate", "returnDate")
@@ -391,8 +398,9 @@ def _add_to_calendar(req: BookingRequest, ref: str):
                 f'Customer: {req.customerName}\n'
                 f'Email: {req.customerEmail}\n'
                 f'Phone: {req.customerPhone}\n'
-                f'Vehicle: {req.vehicleId}\n'
-                f'License: {req.licenseNumber}\n'
+                f'Vehicle: {_vehicle_display_name(req)} ({req.vehicleId})\n'
+                f'Pick-up: {req.pickupLocation or "not stated"} | Drop-off: {req.dropoffLocation or req.pickupLocation or "not stated"}\n'
+                f'Licence: {req.licenseNumber}\n'
                 f'Days: {req.totalDays} | Total: Bds${req.totalCost}'
             ),
             'visibility': 'private',
@@ -551,6 +559,16 @@ def _branded_email_html(body_html: str) -> str:
             f"<div style='padding:20px'>{body_html}</div></div>")
 
 
+
+def _vehicle_display_name(req: "BookingRequest") -> str:
+    """Customer-facing vehicle name — never the internal id (v1 / own-*)."""
+    name = (getattr(req, "vehicleName", "") or "").strip()
+    if name and name != req.vehicleId:
+        return name
+    if (req.vehicleId or "v1") == "v1":
+        return "Suzuki Swift"
+    return "Rental Car"
+
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
@@ -598,7 +616,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr><td style="padding:16px 20px;border-bottom:1px solid #f5f5f0;">
             <div style="font-size:11px;color:#5c5c5c;text-transform:uppercase;letter-spacing:1px;font-weight:600;">Vehicle</div>
-            <div style="font-size:15px;color:#1a1a1a;font-weight:700;margin-top:4px;">{_escape_html(req.vehicleId or 'Standard Rental Car')}</div>
+            <div style="font-size:15px;color:#1a1a1a;font-weight:700;margin-top:4px;">{_escape_html(_vehicle_display_name(req))}</div>
           </td></tr>
           <tr><td style="padding:16px 20px;border-bottom:1px solid #f5f5f0;">
             <table width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -627,7 +645,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
   <tr><td style="padding:0 40px 16px;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #2d2d2d;">
       <tr><td style="background:#f5f5f0;padding:10px 20px;border-bottom:2px solid #2d2d2d;">
-        <span style="font-size:12px;color:#5c5c5c;font-weight:700;text-transform:uppercase;letter-spacing:1px;">License on File</span>
+        <span style="font-size:12px;color:#5c5c5c;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Licence on File</span>
       </td></tr>
       <tr><td style="padding:16px 20px;">
         <span style="font-size:14px;color:#1a1a1a;font-weight:600;">{_escape_html(req.licenseNumber)}</span>
@@ -653,7 +671,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
           </tr>
           <tr>
             <td style="padding:6px 0;font-size:13px;color:#5c5c5c;">Vehicle</td>
-            <td style="padding:6px 0;font-size:13px;color:#1a1a1a;font-weight:600;text-align:right;">{_escape_html(req.vehicleId or 'Standard Rental Car')}</td>
+            <td style="padding:6px 0;font-size:13px;color:#1a1a1a;font-weight:600;text-align:right;">{_escape_html(_vehicle_display_name(req))}</td>
           </tr>
           <tr>
             <td style="padding:6px 0;font-size:13px;color:#5c5c5c;">Duration</td>
@@ -709,15 +727,15 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
 
 Reference: {ref}
 Customer: {req.customerName}
-Vehicle: {req.vehicleId or 'Standard Rental Car'}
-Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'}
-Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'}
+Vehicle: {_vehicle_display_name(req)}
+Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'} — {req.pickupLocation or 'to be confirmed'}
+Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'} — {req.dropoffLocation or req.pickupLocation or 'to be confirmed'}
 Duration: {days} day(s)
 Total Due: Bds${total_cost:.2f}
 
 Payment: Pay when you pick up the vehicle. We accept cash and card.
 
-License: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer}
+Licence: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer}
 
 {COMPANY_NAME} \u2022 {COMPANY_PHONE} \u2022 {MAIL_FROM}"""
 
@@ -727,7 +745,7 @@ License: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer
 def _send_owner_notification(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send new booking notification email to owner."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
-    subject = f"New Booking: {req.customerName} — {req.vehicleId or 'Standard Rental Car'} ({ref})"
+    subject = f"New Booking: {req.customerName} — {_vehicle_display_name(req)} ({ref})"
 
     text_body = f"""New booking received!
 
@@ -735,12 +753,12 @@ Reference: {ref}
 Customer: {req.customerName}
 Email: {req.customerEmail}
 Phone: {req.customerPhone}
-Vehicle: {req.vehicleId or 'Standard Rental Car'}
-Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'}
-Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'}
+Vehicle: {_vehicle_display_name(req)}
+Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'} — {req.pickupLocation or 'not stated'}
+Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'} — {req.dropoffLocation or req.pickupLocation or 'not stated'}
 Duration: {days} day(s)
 Total: Bds${total_cost:.2f}
-License: {req.licenseNumber} (exp {req.licenseExpiry})
+Licence: {req.licenseNumber} (exp {req.licenseExpiry})
 
 View in sheet: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"""
 
@@ -946,10 +964,10 @@ VEHICLES_FALLBACK = [
         "seats": 5,
         "transmission": "automatic",
         "fuelType": "petrol",
-        "description": "Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum. Weekend & weekly specials available.",
+        "description": "Clean, reliable Suzuki Swift for getting around Barbados. Airport pickup, automatic, air conditioning.",
         "imageUrl": "/vehicle.webp",
         "imageUrls": ["/vehicle.webp"],
-        "features": ["Air Conditioning", "2-Day Minimum", "Weekend Specials", "Free Drop-off"],
+        "features": ["Air Conditioning", "Airport Pickup", "Automatic", "5 Seats"],
     }
 ]
 
@@ -1048,7 +1066,7 @@ def _fetch_bookings_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:X',
+            spreadsheetId=SPREADSHEET_ID, range='Bookings!A:AZ',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -1437,6 +1455,10 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             req.licensePhotoUrl or '',  # licensePhotoUrl
             req.dateOfBirth or '',  # dateOfBirth
             req.dropoffLocation or '',  # dropoffLocation
+            req.pickupLocation or '',  # pickupLocation
+            req.licenseIssueDate or '',  # licenseIssueDate
+            req.additionalDriverName or '',  # additionalDriverName
+            req.additionalDriverLicenseNumber or '',  # additionalDriverLicenseNumber
         ]]
 
         # Ensure the Bookings sheet exists and has the correct headers
@@ -1460,7 +1482,8 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     'custName','custEmail','custPhone','custAddress',
                     'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                     'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl','dateOfBirth','dropoffLocation',
+                    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
+                    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
                 ]]
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
@@ -1474,7 +1497,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
                 ).execute()
                 existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation'):
+                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation', 'licenseIssueDate', 'additionalDriverName', 'additionalDriverLicenseNumber'):
                   if _h not in existing_headers:
                     next_col_index = len(existing_headers)
                     col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
@@ -1489,15 +1512,15 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
 
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:X',
-            valueInputOption='USER_ENTERED',
+            range='Bookings!A:AZ',
+            valueInputOption='RAW',
             body={'values': row},
         ).execute()
         logger.info("Booking %s written to Google Sheet", ref)
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:X): %s %s",
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AZ): %s %s",
             ref, SPREADSHEET_ID, e.resp.status, e.reason,
         )
         return False
@@ -1737,6 +1760,17 @@ async def create_booking(req: BookingRequest):
             or not (req.licensePhotoUrl or "").strip()):
         raise HTTPException(400, "A valid driver's licence is required to create a booking.")
 
+    # Licence-held and additional-driver checks (#39-#43). Issue date is
+    # optional at the API layer (chat/agent bookings may not collect it);
+    # when supplied it must show at least one year held at pickup. Age is
+    # enforced in the web flow (21+) and recorded via dateOfBirth.
+    if (req.licenseIssueDate or "").strip():
+        issued = _parse_date(req.licenseIssueDate)
+        if not issued or (pickup - issued).days < 365:
+            raise HTTPException(400, "You must have held your licence for at least one year.")
+    if bool((req.additionalDriverName or "").strip()) != bool((req.additionalDriverLicenseNumber or "").strip()):
+        raise HTTPException(400, "Please complete both additional-driver fields or leave both blank.")
+
     # Validate vehicle before availability or pricing: a missing or
     # unknown vehicleId must never produce a Confirmed $0 booking. The
     # Nov 21 frontend fix only gated the web form; the API accepted
@@ -1764,7 +1798,12 @@ async def create_booking(req: BookingRequest):
     rate = int(vehicle.get("rate", 0))
     if rate <= 0:
         raise HTTPException(400, "Vehicle has no valid rate configured.")
-    total_cost = days * rate
+    # Quick Packages are priced for the Suzuki Swift (v1) only and apply
+    # only when the rental duration matches the package exactly; every
+    # other vehicle/duration prices at the daily rate.
+    pricing_packages = {'2day': (2, 240), '5day': (5, 460), '7day': (7, 650)}
+    package = pricing_packages.get(req.selectedPackage) if req.vehicleId == 'v1' else None
+    total_cost = package[1] if package and package[0] == days else days * rate
 
     # Overwrite client-sent values with server-calculated values
     req.totalDays = days
@@ -2318,6 +2357,10 @@ class ProfileRequest(BaseModel):
     licenseClass: str = ""
     googleId: str = ""
     licensePhotoUrl: str = ""
+    dateOfBirth: str = ""
+    licenseIssueDate: str = ""
+    additionalDriverName: str = ""
+    additionalDriverLicenseNumber: str = ""
 
     @field_validator("email")
     @classmethod
@@ -2930,6 +2973,17 @@ def _age_at(date_of_birth: str, on_date: str) -> Optional[int]:
     years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
     return years if 0 < years < 120 else None
 
+COMMISSION_RATE = 0.15  # Don's keeps 15%, owner receives 85%
+
+def _owner_payout_breakdown(total_cost: float):
+    """(commission, owner_payout): owner = 85% of rental total."""
+    payout = round(total_cost * (1 - COMMISSION_RATE), 2)
+    return round(total_cost - payout, 2), payout
+
+def _owner_payout_fields(total_cost: float) -> dict:
+    commission, payout = _owner_payout_breakdown(total_cost)
+    return {'commission': commission, 'ownerPayout': payout}
+
 def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehicle=None):
     """Booking-card lead email to the owner + pending notice to the renter.
 
@@ -2943,7 +2997,7 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
     vehicle = vehicle or {}
     veh_name = str(vehicle.get('name') or req.vehicleId)
     rate = float(vehicle.get('rate') or 0) or (total_cost / req.totalDays if req.totalDays else 0)
-    payout = total_cost * 0.8
+    commission, payout = _owner_payout_breakdown(total_cost)
     age = _age_at(getattr(req, 'dateOfBirth', ''), req.pickupDate)
     age_text = f"{age} years old at pickup" if age is not None else "Not provided — check licence image"
     licence_text = req.licenseExpiry or "Not provided"
@@ -2960,7 +3014,8 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
                           f"to {req.returnDate} at {req.returnTime}"),
         ("Drop-off location", req.dropoffLocation or "Not stated"),
         ("Rental", f"{req.totalDays} day(s) × Bds${rate:.0f}/day = Bds${total_cost:.0f}"),
-        ("You receive (80%)", f"Bds${payout:.0f}"),
+        ("Don's Rental commission (15%)", f"−Bds${commission:.0f}"),
+        ("You receive (85%)", f"Bds${payout:.0f}"),
         ("Respond by", f"{expires.strftime('%d %b %Y %H:%M')} UTC ({window_h}h window)"),
     ]
     card_rows = "".join(
@@ -3235,7 +3290,7 @@ async def owner_lead_preview(lead_id: str, request: Request, token: str = ""):
             'returnDate': b.get('returnDate',''), 'returnTime': b.get('returnTime',''),
             'dropoffLocation': b.get('dropoffLocation',''),
             'totalCost': b.get('totalCost',''), 'totalDays': b.get('totalDays',''),
-            'ownerPayout': round(total * 0.8, 2)}
+            **_owner_payout_fields(total)}
 
 class LeadRespondRequest(BaseModel):
     action: str

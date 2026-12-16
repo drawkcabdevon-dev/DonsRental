@@ -3,25 +3,38 @@ import type { RefObject } from 'react';
 import { Card } from './index';
 import { Check, Image, Mail } from 'lucide-react';
 
+export function formatBookingDate(value?: string): string {
+  if (!value) return '';
+  const d = new Date(`${value}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 interface BookingSummaryProps {
   booking: BookingData;
   vehicle?: Vehicle;
   capturedPhotoPreview?: string | null;
+  onEdit?: (step: number) => void;
 }
 
-export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: BookingSummaryProps) {
+export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit }: BookingSummaryProps) {
   const reviewItems = [
-    { label: 'Vehicle', value: vehicle?.name || booking.vehicleId },
-    { label: 'Pickup Date', value: booking.pickupDate },
-    { label: 'Pickup Time', value: booking.pickupTime },
-    { label: 'Return Date', value: booking.returnDate },
-    { label: 'Return Time', value: booking.returnTime },
-    { label: 'Drop-off Location', value: booking.dropoffLocation },
-    { label: 'Duration', value: booking.totalDays ? `${booking.totalDays} day(s)` : '' },
-    { label: 'Your Name', value: booking.customerName },
-    { label: 'Email', value: booking.customerEmail },
-    { label: 'Phone', value: booking.customerPhone },
-    { label: 'Licence Number', value: booking.licenseNumber },
+    { label: 'Vehicle', value: vehicle?.name || booking.vehicleName || booking.vehicleId, step: 1 },
+    { label: 'Pick-up', value: [formatBookingDate(booking.pickupDate), booking.pickupTime].filter(Boolean).join(' at '), step: 2 },
+    { label: 'Pick-up Location', value: booking.pickupLocation, step: 2 },
+    { label: 'Return', value: [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at '), step: 2 },
+    { label: 'Drop-off Location', value: booking.dropoffLocation || booking.pickupLocation, step: 2 },
+    { label: 'Duration', value: booking.totalDays ? `${booking.totalDays} day(s)` : '', step: 2 },
+    { label: 'Your Name', value: booking.customerName, step: 4 },
+    { label: 'Email', value: booking.customerEmail, step: 4 },
+    { label: 'Phone', value: booking.customerPhone, step: 4 },
+    { label: 'Address', value: booking.customerAddress, step: 4 },
+    { label: 'Licence Number', value: booking.licenseNumber, step: 3 },
+    { label: 'Licence Expiry', value: formatBookingDate(booking.licenseExpiry), step: 3 },
+    { label: 'Licence Issuer', value: booking.licenseIssuer, step: 3 },
+    { label: 'Licence Class', value: booking.licenseClass, step: 3 },
+    { label: 'Date of Birth', value: formatBookingDate(booking.dateOfBirth), step: 3 },
+    { label: 'Licence Held Since', value: formatBookingDate(booking.licenseIssueDate), step: 3 },
+    { label: 'Additional Driver', value: booking.additionalDriverName ? `${booking.additionalDriverName} (${booking.additionalDriverLicenseNumber || 'licence to be checked'})` : '', step: 3 },
   ];
 
   return (
@@ -34,7 +47,12 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
             item.value && (
               <div key={idx} className="summary-row flex justify-between items-start border-b-2 border-bau-light-gray pb-md">
                 <span className="font-semibold text-bau-black text-uppercase">{item.label}</span>
-                <span className="font-bold text-right">{item.value}</span>
+                <span className="font-bold text-right">
+                  {item.value}
+                  {onEdit && (
+                    <button type="button" onClick={() => onEdit(item.step)} className="summary-edit-btn" aria-label={`Edit ${item.label}`} style={{ marginLeft: '8px', textDecoration: 'underline', fontWeight: 600 }}>Edit</button>
+                  )}
+                </span>
               </div>
             )
           ))}
@@ -57,6 +75,15 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview }: Booki
           />
         </Card>
       )}
+
+      <Card className="border-4 border-bau-black" aria-labelledby="payment-heading">
+        <h3 id="payment-heading" className="text-2xl font-bold text-uppercase mb-lg">Payment &amp; Cancellation</h3>
+        <ul className="text-left space-y-sm text-sm">
+          <li><strong>Pay at pick-up</strong> — cash or card accepted. No card is taken online.</li>
+          <li>A valid credit or debit card must be presented at pick-up for the security deposit; the deposit amount is confirmed with you before pick-up and released on satisfactory return.</li>
+          <li><strong>Free cancellation</strong> up to 24 hours before pick-up; less than 24 hours is a 50% charge (see Terms).</li>
+        </ul>
+      </Card>
 
       <Card className="bg-bau-black text-white p-2xl border-4 border-bau-yellow" aria-label={`Total cost: ${booking.totalCost} Barbados dollars`}>
         <p className="text-sm text-uppercase opacity-75 mb-sm">Total Cost (BBD)</p>
@@ -81,9 +108,20 @@ interface BookingConfirmationProps {
   responseWindowHours?: number;
   photoUrl?: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  booking?: BookingData;
+  vehicle?: Vehicle;
 }
 
-export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef, pendingOwner, responseWindowHours }: BookingConfirmationProps) {
+export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef, pendingOwner, responseWindowHours, booking, vehicle }: BookingConfirmationProps) {
+  const addToCalendar = () => {
+    if (!booking?.pickupDate || !booking?.returnDate) return;
+    const stamp = (d: string, time?: string) => `${d.replace(/-/g, '')}T${(time || '09:00').replace(':', '')}00`;
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `UID:${bookingRef}@rentals.onlineverywhere.com`, `DTSTART:${stamp(booking.pickupDate, booking.pickupTime)}`, `DTEND:${stamp(booking.returnDate, booking.returnTime)}`, `SUMMARY:Don's Rental pick-up — ${vehicle?.name || booking.vehicleName || 'rental car'} (${bookingRef})`, `LOCATION:${booking.pickupLocation || 'Barbados'}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${bookingRef}.ics`; a.click();
+    URL.revokeObjectURL(url);
+  };
   return (
     <div className="text-center space-y-lg">
       <div className="confirm-checkmark-wrapper" aria-hidden="true">
@@ -103,6 +141,35 @@ export function BookingConfirmation({ bookingRef, email, photoUrl, headingRef, p
             : <>A confirmation email has been sent to <span className="font-bold">{email}</span></>}
         </p>
       </Card>
+
+      {booking && (
+        <Card className="border-4 border-bau-yellow bg-bau-off-white confirm-card-enter" aria-labelledby="confirm-details-heading">
+          <p id="confirm-details-heading" className="text-sm text-bau-gray text-uppercase font-semibold mb-md">Your Booking</p>
+          <div className="space-y-md text-left">
+            {[
+              ['Vehicle', vehicle?.name || booking.vehicleName || booking.vehicleId],
+              ['Pick-up', [formatBookingDate(booking.pickupDate), booking.pickupTime].filter(Boolean).join(' at ')],
+              ['Pick-up Location', booking.pickupLocation],
+              ['Return', [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at ')],
+              ['Drop-off Location', booking.dropoffLocation || booking.pickupLocation],
+              ['Duration', booking.totalDays ? `${booking.totalDays} day(s)` : ''],
+              ['Total (pay at pick-up)', booking.totalCost ? `Bds$${booking.totalCost}` : ''],
+            ].filter(([, v]) => v).map(([label, value]) => (
+              <div key={label} className="summary-row flex justify-between items-start border-b-2 border-bau-light-gray pb-md">
+                <span className="font-semibold text-bau-black text-uppercase">{label}</span>
+                <span className="font-bold text-right">{value}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-sm text-bau-gray mt-md">Bring your driving licence and the card for the security deposit to pick-up.</p>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '12px' }}>
+            <button type="button" className="btn btn-outline" onClick={addToCalendar}>Add to calendar</button>
+            <button type="button" className="btn btn-outline" onClick={() => window.print()}>Print</button>
+            <a className="btn btn-outline" href={`mailto:bookings@onlineverywhere.com?subject=${encodeURIComponent(`Manage or cancel booking ${bookingRef}`)}`}>Manage / cancel</a>
+            <a className="btn btn-outline" href="tel:+12462682842">Call +1 (246) 268-2842</a>
+          </div>
+        </Card>
+      )}
 
       {photoUrl && (
         <Card className="border-4 border-bau-yellow bg-bau-off-white confirm-card-enter" aria-labelledby="license-uploaded-heading">

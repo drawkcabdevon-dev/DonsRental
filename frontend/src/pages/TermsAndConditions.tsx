@@ -4,7 +4,7 @@ const TermsAndConditions = () => {
       <h1 style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-6)', color: '#1a1a1a' }}>
         Terms & Conditions
       </h1>
-      <p style={{ color: '#666', marginBottom: 'var(--space-6)' }}>Last updated: July 27, 2026</p>
+      <p style={{ color: '#666', marginBottom: 'var(--space-6)' }}>Last updated: 16 December 2026</p>
 
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>1. Rental Agreement</h2>
@@ -55,14 +55,14 @@ const TermsAndConditions = () => {
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>6. Traffic Violations & Fines</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
-          The Renter is solely responsible for all traffic violations, parking tickets, and fines incurred during the rental period. These will be charged to the Renter's credit card on file, plus an administrative fee. Don's Rental reserves the right to forward unpaid violations to collections.
+          The Renter is solely responsible for all traffic violations, parking tickets, and fines incurred during the rental period. These are payable by the Renter, plus an administrative fee. No card is kept on file from online booking; payment details are handled at pick-up. Don's Rental reserves the right to forward unpaid violations to collections.
         </p>
       </section>
 
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>7. Age Requirements</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
-          The Renter must be at least 21 years of age and hold a valid driver's license for a minimum of one year. Drivers under 25 may be subject to a young driver surcharge.
+          The Renter and every named driver must be at least 21 years of age and hold a valid driver's licence for a minimum of one year. Drivers under 25 may be subject to a young driver surcharge; if it applies to your booking, the amount will be confirmed before pick-up. Only named drivers may drive the vehicle.
         </p>
       </section>
 
@@ -88,14 +88,18 @@ const TermsAndConditions = () => {
       </section>
 
       <section style={{ marginBottom: 'var(--space-8)' }}>
-        <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>10. Governing Law</h2>
+        <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>10. Pickup, Return, Fuel & Mileage</h2>
+        <p style={{ lineHeight: '1.7', color: '#333' }}>Airport pickup is offered; any other pickup or drop-off location must be confirmed with Don's Rental before pickup. Rental days are counted in 24-hour periods from the pickup time, with no grace period unless agreed in writing. Please return the vehicle at the agreed time and tell us immediately if you will be late; additional rental time may be charged. Fuel and mileage arrangements will be confirmed at booking/pickup and recorded with the vehicle handover.</p>
+      </section>
+      <section style={{ marginBottom: 'var(--space-8)' }}>
+        <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>11. Governing Law</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
           This agreement is governed by the laws of Barbados. Any disputes shall be resolved in the courts of Barbados.
         </p>
       </section>
 
       <section style={{ marginBottom: 'var(--space-8)' }}>
-        <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>11. Contact</h2>
+        <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>12. Contact</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
           For questions about these terms, contact us at:<br />
           Email: bookings@onlineverywhere.com<br />

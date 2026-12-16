@@ -1,6 +1,6 @@
 import { motion, useInView, AnimatePresence, useReducedMotion } from 'motion/react';
 import { useRef, useState, useEffect, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import type { Vehicle } from '../types';
 
@@ -73,10 +73,10 @@ const Icons = {
 function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; prefix?: string; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const isInView = useInView(ref, { once: true });
-  const [val, setVal] = useState(0);
+  const [val, setVal] = useState(target);
   useEffect(() => {
     if (!isInView) return;
-    let start = 0;
+    let start = 0; setVal(0);
     const dur = 1200;
     const step = (ts: number) => {
       if (!start) start = ts;
@@ -90,7 +90,7 @@ function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; pre
 }
 
 /* ─── Marquee ──────────────────────────────────────── */
-const MARQUEE = ['Airport Pickup', 'No Booking Fees', '24/7 Online', 'Instant Confirmation', 'Full Insurance', 'Barbados Fleet', 'Free Cancellation', 'Fast & Easy'];
+const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Insurance Included', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
 function Marquee() {
   const reduced = useReducedMotion();
   return (
@@ -175,7 +175,7 @@ const STEPS = [
   },
   {
     label: 'Scan',
-    title: 'Snap License',
+    title: 'Snap Licence',
     icon: Icons.camera,
     content: (
       <div>
@@ -186,7 +186,7 @@ const STEPS = [
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', backgroundColor: '#f0fdf4', borderRadius: 10, border: '1px solid #bbf7d0' }}>
           <Icons.bolt style={{ width: 16, height: 16, stroke: '#16a34a' }} />
-          <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>License recognized instantly</span>
+          <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>Licence details read for checking</span>
         </div>
       </div>
     ),
@@ -291,6 +291,7 @@ function HowItWorksTabs() {
 
 /* ─── Main Landing Page ────────────────────────────── */
 export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPageProps) {
+  const navigate = useNavigate();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -306,11 +307,9 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
 
   const handleBookNowClick = (event?: MouseEvent<HTMLAnchorElement>) => {
     event?.preventDefault();
-    if (user) {
-      onBookNow();
-    } else {
-      setShowProfileModal(true);
-    }
+    // Guest booking is the primary path — sign-in is optional and
+    // offered after booking, never a gate before it.
+    onBookNow();
   };
 
   // Close modal on Escape
@@ -404,6 +403,19 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               How It Works ↓
             </a>
           </div>
+          <div className="hero-booking-search">
+            <img src={`${import.meta.env.BASE_URL}vehicle.webp`} alt="Suzuki Swift rental car" />
+            <div>
+              <strong>Suzuki Swift — Bds$120/day</strong>
+              <span>Airport pickup · Pay at pick-up · Guest booking</span>
+              <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const pickup = String(f.get('pickup') || ''); const ret = String(f.get('return') || ''); const q = new URLSearchParams(); if (pickup) q.set('pickup', pickup); if (ret) q.set('return', ret); navigate(`/book${q.toString() ? `?${q.toString()}` : ''}`); }}>
+                <label>Pickup date<input type="date" name="pickup" /></label>
+                <label>Return date<input type="date" name="return" /></label>
+                <button type="submit">Check dates</button>
+              </form>
+              {!user && <a href="#signin" onClick={(e) => { e.preventDefault(); setShowProfileModal(true); }}>Optional sign-in to save details</a>}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -413,8 +425,8 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           {[
             { icon: Icons.clock, val: 24, pre: '', suf: '/7', label: 'Online' },
             { icon: Icons.globe, val: 100, pre: '', suf: '%', label: 'Digital' },
-            { icon: Icons.bolt, val: 2, pre: '<', suf: 'min', label: 'Booking' },
-            { icon: Icons.shield, val: 0, pre: '$', suf: '', label: 'Fees' },
+            { icon: Icons.bolt, val: 120, pre: 'Bds$', suf: '', label: 'Per day' },
+            { icon: Icons.car, val: 5, pre: '', suf: '', label: 'Seats' },
           ].map((s) => (
             <div key={s.label} className="landing-stat-item" style={{ padding: 'var(--space-7) var(--space-5)', textAlign: 'center', cursor: 'default' }}>
               <s.icon style={{ width: 22, height: 22, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-3)' }} />
@@ -498,14 +510,14 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <div style={{ width: 60, backgroundColor: 'var(--color-yellow)', height: 4, marginBottom: 'var(--space-4)' }} />
             <p style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-sm)', color: 'var(--color-yellow)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 'var(--space-3)' }}>Built For Speed</p>
             <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.5rem)', fontWeight: 800, textTransform: 'uppercase', marginBottom: 'var(--space-6)', lineHeight: 1.15 }}>
-              Snap Your License.<br /><span style={{ color: 'var(--color-yellow)' }}>We'll Do The Rest.</span>
+              Snap Your Licence.<br /><span style={{ color: 'var(--color-yellow)' }}>We'll Do The Rest.</span>
             </h2>
             <p style={{ fontSize: 'var(--font-size-lg)', color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 'var(--space-8)' }}>
-              Take a photo of your Barbados driver's license and we'll handle the details. No typing, no hassle — just snap and go.
+              Take a photo of your Barbados driver's licence and we'll handle the details. No typing, no hassle — just snap and go.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {[
-                { icon: Icons.bolt, text: 'Instant license recognition' },
+                { icon: Icons.bolt, text: 'Licence details read for checking' },
                 { icon: Icons.check, text: 'Auto-filled personal info' },
                 { icon: Icons.shield, text: 'Secure photo storage' },
                 { icon: Icons.phone, text: 'Works with any device camera' },
@@ -543,7 +555,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             ))}
           </div>
           <p style={{ fontSize: 'var(--font-size-xl)', fontStyle: 'italic', lineHeight: 1.7, marginBottom: 'var(--space-6)', opacity: 0.9 }}>
-            "Booked my car in 90 seconds. Snapped my license, picked dates, done. No phone calls, no waiting on hold. This is how it should be."
+            "Booked online, snapped my licence, picked dates, done. No phone calls, no waiting on hold. This is how it should be."
           </p>
           <p style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-sm)', color: 'var(--color-yellow)', textTransform: 'uppercase' }}>— Happy Customer, Barbados</p>
         </div>
@@ -567,7 +579,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             Ready to Drive?
           </h2>
           <p style={{ fontSize: 'var(--font-size-lg)', color: 'var(--color-charcoal)', marginBottom: 'var(--space-10)', lineHeight: 1.6 }}>
-            No phone calls. No waiting. No middlemen.<br />Book your Barbados car rental <strong>in under 2 minutes</strong>.
+            No phone calls. No waiting. No middlemen.<br />Book your Barbados car rental <strong>online as a guest</strong>.
           </p>
           <a href="/book" onClick={handleBookNowClick} style={{ backgroundColor: 'var(--color-black)', color: 'var(--color-yellow)', border: 'none', padding: 'var(--space-6) var(--space-14)', fontSize: 'var(--font-size-xl)', fontWeight: 800, fontFamily: 'var(--font-sans)', textTransform: 'uppercase', letterSpacing: '0.06em', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-3)', textDecoration: 'none' }}>
             <Icons.bolt style={{ width: 22, height: 22 }} /> Book Now
@@ -585,7 +597,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <a href="mailto:bookings@onlineverywhere.com" style={{ color: 'rgba(255,255,255,0.65)', textDecoration: 'none' }}>Contact</a>
           </div>
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 'var(--space-6)', width: '100%', textAlign: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.5)' }}>© {new Date().getFullYear()} Don's Car Rental. All rights reserved.</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.5)' }}>© {new Date().getFullYear()} Don's Rental. All rights reserved.</div>
           </div>
         </div>
       </footer>
@@ -612,17 +624,17 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               <div className="profile-modal-icon">
                 <Icons.bolt aria-hidden="true" style={{ width: 32, height: 32, stroke: 'var(--color-yellow)', strokeWidth: 2.5 }} />
               </div>
-              <h2 className="profile-modal-title">Save time on every booking</h2>
-              <p className="profile-modal-subtitle">Create a free account and your info auto-fills next time.</p>
+              <h2 className="profile-modal-title">Optional: save time next booking</h2>
+              <p className="profile-modal-subtitle">Sign-in is optional. Guest booking is available now; an account only auto-fills details next time.</p>
               <ul className="profile-modal-benefits">
                 <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> Your details auto-fill next time</li>
                 <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> View all your bookings in one place</li>
-                <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> License details saved securely</li>
+                <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> Licence details saved securely</li>
               </ul>
               <div className="profile-modal-actions">
                 <div id="landing-google-signin" style={{ width: '100%' }}></div>
                 <button className="profile-modal-skip" onClick={() => { setShowProfileModal(false); onBookNow(); }}>
-                  Skip for now →
+                  Continue as guest →
                 </button>
               </div>
             </motion.div>

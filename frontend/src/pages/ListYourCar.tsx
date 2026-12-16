@@ -7,7 +7,7 @@ import { api } from '../services/api';
  * /api/owner-inquiries. Vehicle photos (max 8) upload first; their
  * URLs/paths ride with the inquiry. */
 
-const COMMISSION_RATE = 0.2;
+const COMMISSION_RATE = 0.15; // Don's keeps 15%, owner 85%
 
 interface IntakeFields {
   ownerName: string;
@@ -173,7 +173,7 @@ export function ListYourCar() {
           <p className="lyc-lede">
             We host your car on our rental site, take over the marketing for it, and send
             rental requests straight to you. You set your daily rate and decide on every
-            request. We take a flat 20% commission on each booking — nothing up front.
+            request. We take a flat 15% commission on each booking — you keep 85%, nothing up front.
           </p>
           <a className="lyc-cta" href="#list-your-car-form">
             Tell us about your car
@@ -282,10 +282,10 @@ export function ListYourCar() {
         <div className="lyc-money">
           <h3>The money, plainly</h3>
           <p>
-            You set the daily rate. Don&rsquo;s Rental keeps 20% of each booking for hosting
-            and marketing your car, managing rentals, and tracking every booking. At
-            Bds$120 a day, that is <strong>Bds$96 a day to you</strong> and Bds$24 to us.
-            No listing fee, and no commission on days your car does not rent.
+            You set the daily rate. Don&rsquo;s Rental keeps 15% of each booking for hosting
+            and marketing your car, managing rentals, and tracking every booking — you
+            keep 85%. At Bds$120 a day, that is <strong>Bds$102 a day to you</strong> and
+            Bds$18 to us. No listing fee, and no commission on days your car does not rent.
           </p>
         </div>
       </section>
@@ -356,8 +356,8 @@ export function ListYourCar() {
                 <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
                 {ownerKeeps !== null && !errors.dailyRate && (
                   <p className="lyc-hint">
-                    At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong> after
-                    the 20% commission.
+                    At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong>{' '}
+                    (85%) after the 15% commission.
                   </p>
                 )}
                 {fieldError('dailyRate')}

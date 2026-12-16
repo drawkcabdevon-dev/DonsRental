@@ -3,6 +3,7 @@ import { useGSAP } from '@gsap/react';
 import { gsap } from 'gsap';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../services/api';
+import { formatBarbadosDate, parseISODate } from '../lib/booking';
 
 interface CalendarDay {
   date: Date;
@@ -18,6 +19,7 @@ interface AvailabilityCalendarProps {
   onRangeSelect?: (start: string, end: string) => void;
   selectedPickup?: string;
   selectedReturn?: string;
+  onClear?: () => void;
 }
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -32,8 +34,9 @@ export function AvailabilityCalendar({
   onRangeSelect,
   selectedPickup,
   selectedReturn,
+  onClear,
 }: AvailabilityCalendarProps) {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(() => parseISODate(selectedPickup) || new Date());
   const [bookedDates, setBookedDates] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [availabilityError, setAvailabilityError] = useState('');
@@ -172,7 +175,7 @@ export function AvailabilityCalendar({
   }, [currentMonth, bookedDates]);
 
   const days = getDaysInMonth();
-  const monthName = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const monthName = currentMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
   const canSelect = (day: CalendarDay) => day.isCurrentMonth && !day.isPast && day.isAvailable;
 
@@ -265,6 +268,7 @@ export function AvailabilityCalendar({
     setRangeStart(null);
     setRangeEnd(null);
     setHoverDate(null);
+    onClear?.();
   };
 
   // Effective range: props (pre-filled) or internal selection
@@ -367,12 +371,22 @@ export function AvailabilityCalendar({
         <button className="calendar-nav-btn" onClick={goToPrevMonth} aria-label="Previous month">
           <ChevronLeft size={20} />
         </button>
+        <div className="calendar-month-picker">
+          <label className="sr-only" htmlFor="calendar-month">Month</label>
+          <select id="calendar-month" value={currentMonth.getMonth()} onChange={(e) => setCurrentMonth(new Date(currentMonth.getFullYear(), Number(e.target.value), 1))}>
+            {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{new Date(2000, m, 1).toLocaleDateString('en-GB', { month: 'long' })}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="calendar-year">Year</label>
+          <select id="calendar-year" value={currentMonth.getFullYear()} onChange={(e) => setCurrentMonth(new Date(Number(e.target.value), currentMonth.getMonth(), 1))}>
+            {Array.from({ length: 4 }, (_, i) => new Date().getFullYear() + i).map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
         <h3 className="calendar-month-label" ref={monthLabelRef}>
           {monthName}
           {effStart && (
             <span className="calendar-selection-hint">
               {effStart && effEnd ? (
-                <>Selected: {effStart} → {effEnd}</>
+                <>Selected: {formatBarbadosDate(effStart)} → {formatBarbadosDate(effEnd)}</>
               ) : (
                 <>Pick return date — tap same date for 1 day, or drag</>
               )}
@@ -425,7 +439,7 @@ export function AvailabilityCalendar({
               onPointerEnter={() => handleDayPointerEnter(day)}
               onClick={() => handleClick(day)}
               disabled={!canSelect(day)}
-              aria-label={`${day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} — ${day.isAvailable ? 'Available' : day.isPast ? 'Past' : 'Booked'}`}
+              aria-label={`${day.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} — ${!day.isCurrentMonth ? 'Outside this month' : day.isAvailable ? 'Available' : day.isPast ? 'Past' : 'Booked'}`}
               aria-selected={toDateStr(day.date) === selectedPickup || toDateStr(day.date) === selectedReturn}
             >
               <span className="calendar-day-number">{day.day}</span>

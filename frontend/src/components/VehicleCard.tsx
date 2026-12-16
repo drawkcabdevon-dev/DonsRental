@@ -3,6 +3,7 @@ import type { Vehicle, PricingPackage } from '../types';
 import { Card, Badge } from './index';
 import { motion } from 'motion/react';
 import { Check, Car, ChevronLeft, ChevronRight } from 'lucide-react';
+import { money } from '../lib/booking';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -115,12 +116,13 @@ interface PricingBreakdownProps {
   totalDays: number;
   dailyRate: number;
   totalCost: number;
+  packageLabel?: string;
 }
 
 export const PRICING_PACKAGES: PricingPackage[] = [
-  { id: '2day', label: 'Weekend Getaway', days: 2, totalCost: 240, dailyRate: 120, description: '2 days — perfect for a weekend trip around Barbados' },
+  { id: '2day', label: 'Weekend Getaway', days: 2, totalCost: 240, dailyRate: 120, description: '2 days at the standard daily rate — no package saving' },
   { id: '5day', label: 'Island Explorer', days: 5, totalCost: 460, dailyRate: 92, description: '5 days — explore the whole island at your own pace' },
-  { id: '7day', label: 'Weekly Special', days: 7, totalCost: 650, dailyRate: 93, description: '7 days — best value for a full week in paradise' },
+  { id: '7day', label: 'Weekly Special', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days for a full week. Note: the 5-day package is slightly cheaper per day.' },
 ];
 
 interface PricingPackagesProps {
@@ -162,7 +164,7 @@ export function PricingPackages({ packages, selectedId, onSelect }: PricingPacka
             >
               <p className="text-sm font-bold text-uppercase mb-sm" style={{ letterSpacing: '0.05em' }}>{pkg.label}</p>
               <p className="text-3xl font-extrabold text-bau-yellow-accessible mb-sm">Bds${pkg.totalCost}</p>
-              <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate}/day &middot; {pkg.days} days</p>
+              <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate.toFixed(2)}/day &middot; {pkg.days} days</p><p className="text-xs font-semibold mb-md">Tap to select this duration, then choose dates</p>
               <p className="text-xs text-bau-gray">{pkg.description}</p>
               {isSelected && (
                 <motion.div 
@@ -187,6 +189,7 @@ export function PricingBreakdown({
   totalDays,
   dailyRate,
   totalCost,
+  packageLabel,
 }: PricingBreakdownProps) {
   return (
     <motion.div
@@ -238,8 +241,12 @@ export function PricingBreakdown({
         <span className="font-extrabold text-uppercase">Total:</span>
         <span className="font-extrabold text-bau-yellow-accessible text-2xl" aria-label={`Total ${totalCost} Barbados dollars`}>Bds${totalCost}</span>
       </motion.div>
+      {packageLabel && <p className="text-sm font-semibold mt-md">Package applied: {packageLabel}</p>}
+      <p className="text-sm mt-md">Pay at pick-up — cash or card accepted. No card is taken online.</p>
       <p className="text-sm text-bau-gray mt-md">
-        {totalDays} day{totalDays === 1 ? '' : 's'} × Bds${dailyRate}/day = Bds${totalCost}.{' '}
+        {packageLabel
+          ? `${totalDays} rental day${totalDays === 1 ? '' : 's'} at the ${packageLabel} package price = ${money(totalCost)} (standard rate ${money(dailyRate)}/day).`
+          : `${totalDays} day${totalDays === 1 ? '' : 's'} × ${money(dailyRate)}/day = ${money(totalCost)}.`}{' '}
         Rental days are counted in 24-hour periods from your pickup time:
         a same-day return is 1 day, exactly 24 hours is 1 day, and going
         past 24 hours starts another rental day.

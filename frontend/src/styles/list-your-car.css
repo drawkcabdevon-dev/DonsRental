@@ -1434,3 +1434,48 @@
   padding-left: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
   padding-right: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
 }
+
+/* Mobile form overflow fix (Devon screenshot 2026-12-16): fieldset and
+   grid tracks default to min-content width, pushing the form past the
+   phone viewport. Everything shrinks to its container now. */
+.lyc-page *,
+.lyc-page *::before,
+.lyc-page *::after {
+  box-sizing: border-box;
+}
+
+.lyc-form {
+  width: 100%;
+  min-width: 0;
+}
+
+.lyc-form fieldset {
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+}
+
+.lyc-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lyc-field {
+  min-width: 0;
+}
+
+.lyc-field input,
+.lyc-field textarea {
+  max-width: 100%;
+}
+
+.lyc-photo-drop {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .lyc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

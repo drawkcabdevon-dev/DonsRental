@@ -931,6 +931,7 @@ VEHICLES_FALLBACK = [
         "fuelType": "petrol",
         "description": "Clean, reliable Suzuki Swift for getting around Barbados. 2-day minimum. Weekend & weekly specials available.",
         "imageUrl": "/vehicle.webp",
+        "imageUrls": ["/vehicle.webp"],
         "features": ["Air Conditioning", "2-Day Minimum", "Weekend Specials", "Free Drop-off"],
     }
 ]
@@ -941,7 +942,7 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
     try:
         svc = _get_sheets()
         result = svc.spreadsheets().values().get(
-            spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G',
+            spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z',
         ).execute()
         rows = result.get('values', [])
         if len(rows) < 2:
@@ -975,6 +976,14 @@ def _fetch_vehicles_from_sheet() -> list[dict]:
                 v["fuelType"] = v.pop("fueltype")
             if v.get("imageurl"):
                 v["imageUrl"] = v.pop("imageurl")
+            # Multiple owner photos: prefer permanent paths (re-signed fresh),
+            # fall back to stored URLs, then the single imageUrl.
+            _paths = [x.strip() for x in str(v.pop("imagepaths", "") or "").splitlines() if x.strip()]
+            _urls = [x.strip() for x in str(v.pop("imageurls", "") or "").splitlines() if x.strip()]
+            _signed = [_signed_photo_url(x) for x in _paths]
+            v["imageUrls"] = [u for u in _signed if u] or _urls or ([v["imageUrl"]] if v.get("imageUrl") else [])
+            if v["imageUrls"]:
+                v["imageUrl"] = v["imageUrls"][0]
         return vehicles if vehicles else VEHICLES_FALLBACK
     except Exception as e:
         logger.warning("Could not read vehicles from sheet: %s", e)
@@ -1524,10 +1533,24 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
+    # Owner cars: all submitted photos live on the OwnerInquiries row
+    # (photoPaths permanent, re-signed in _fetch_owner_inquiries).
+    owner_photos={}
+    try:
+        for o in _fetch_owner_inquiries():
+            iid=str(o.get('inquiryId',''))
+            if iid:
+                owner_photos['own-'+iid.replace('OI-','').lower()]=[u for u in o.get('photos',[]) if u]
+    except Exception as e:
+        logger.warning("Owner vehicle photos lookup failed: %s", e)
     out=[]
     for v in _fetch_vehicles_from_sheet():
         if int(v.get("rate") or 0) > 0:
             v=dict(v); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            photos=owner_photos.get(str(v.get("id",""))) or v.get("imageUrls") or ([v["imageUrl"]] if v.get("imageUrl") else [])
+            v["imageUrls"]=photos
+            if photos:
+                v["imageUrl"]=photos[0]
             out.append(v)
     return {"vehicles": out}
 
@@ -2027,11 +2050,16 @@ async def admin_owner_inquiries(request: Request, key: str = ""):
 
 def _upsert_vehicle(svc, o: dict, vehicle_id: str):
     """Idempotent Vehicles upsert (one row per inquiry), never touches v1."""
-    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G').execute().get('values',[])
+    vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z').execute().get('values',[])
     vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
     paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
-    image=_signed_photo_url(paths[0]) if paths else ''
-    vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
+    for col in ('imageurls','imagepaths'):
+        if col not in vheaders:
+            vheaders.append(col)
+    svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A1', valueInputOption='RAW', body={'values':[vheaders]}).execute()
+    images=[u for u in (_signed_photo_url(x) for x in paths) if u]
+    image=images[0] if images else ''
+    vals={'id':vehicle_id,'name':f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),'rate':o.get('dailyRate') or 0,'seats':5,'transmission':'automatic','fueltype':'petrol','fuelType':'petrol','imageurl':image,'imageUrl':image,'imageurls':'\n'.join(images),'imagepaths':'\n'.join(paths),'description':f"Owner-listed vehicle in {o.get('location','Barbados')}.",'features':'Air Conditioning'}
     newrow=[vals.get(h,'') for h in vheaders]
     found=None
     for vi,vr in enumerate(vrows[1:], start=2):
@@ -2039,7 +2067,7 @@ def _upsert_vehicle(svc, o: dict, vehicle_id: str):
     if found:
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'Vehicles!A{found}', valueInputOption='RAW', body={'values':[newrow]}).execute()
     else:
-        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:G', valueInputOption='RAW', body={'values':[newrow]}).execute()
+        svc.spreadsheets().values().append(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z', valueInputOption='RAW', body={'values':[newrow]}).execute()
     _delete_vehicle_rows(svc, vehicle_id, keep_first=True)
 
 def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:

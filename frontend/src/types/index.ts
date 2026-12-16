@@ -10,6 +10,7 @@ export interface Vehicle {
   fuelType: 'petrol' | 'diesel' | 'hybrid';
   description: string;
   imageUrl?: string;
+  imageUrls?: string[];
   icon?: string;
   features: string[];
   requiresOwnerConfirmation?: boolean;

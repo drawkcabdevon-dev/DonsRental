@@ -298,6 +298,55 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => { api.getVehicles().then(setVehicles).catch(() => {}); }, []);
+  const [heroPickup, setHeroPickup] = useState('');
+  const [heroReturn, setHeroReturn] = useState('');
+  const [availChecking, setAvailChecking] = useState(false);
+  const [availMessage, setAvailMessage] = useState('');
+  const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean }[] | null>(null);
+
+  // Homepage availability: check our own Swift first; if it is booked
+  // for the chosen dates, suggest the other vehicles that are free.
+  const checkHeroAvailability = async () => {
+    setAvailResults(null);
+    if (!heroPickup || !heroReturn) {
+      setAvailMessage('Choose a pickup and return date first.');
+      return;
+    }
+    if (heroReturn <= heroPickup) {
+      setAvailMessage('Return date must be after pickup date.');
+      return;
+    }
+    setAvailChecking(true);
+    setAvailMessage('');
+    try {
+      const fleet = vehicles.length > 0 ? vehicles : await api.getVehicles();
+      if (vehicles.length === 0) setVehicles(fleet);
+      const ordered = [...fleet].sort((a, b) => (a.id === 'v1' ? -1 : b.id === 'v1' ? 1 : 0));
+      const results = await Promise.all(
+        ordered.map(async (vehicle) => {
+          try {
+            const result = await api.checkAvailability(heroPickup, heroReturn, vehicle.id);
+            return { vehicle, available: result.available };
+          } catch {
+            return { vehicle, available: false };
+          }
+        }),
+      );
+      setAvailResults(results);
+    } catch {
+      setAvailMessage('Could not check availability just now — try again, or continue to booking and we will confirm there.');
+    } finally {
+      setAvailChecking(false);
+    }
+  };
+
+  const bookVehicle = (vehicleId: string) => {
+    const q = new URLSearchParams();
+    if (heroPickup) q.set('pickup', heroPickup);
+    if (heroReturn) q.set('return', heroReturn);
+    q.set('vehicle', vehicleId);
+    navigate(`/book?${q.toString()}`);
+  };
 
   // Render Google button in modal when it opens
   useEffect(() => {
@@ -388,10 +437,6 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           {/* Underline */}
           <div style={{ height: 4, backgroundColor: 'var(--color-yellow)', margin: 'var(--space-6) auto', maxWidth: 200, transformOrigin: 'center' }} />
 
-          {/* Tagline */}
-          <h1 style={{ fontSize: 'clamp(1rem, 2.5vw, 1.5rem)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.7)', marginBottom: 'var(--space-2)' }}>
-            Barbados Car Rental
-          </h1>
           <p style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', marginBottom: 'var(--space-10)', fontFamily: 'var(--font-mono)' }}>
             Online Booking · Zero Phone Calls · Fast & Easy
           </p>
@@ -410,11 +455,44 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <div>
               <strong>Suzuki Swift — Bds$120/day</strong>
               <span>Airport pickup · Pay at pick-up · Guest booking</span>
-              <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const pickup = String(f.get('pickup') || ''); const ret = String(f.get('return') || ''); const q = new URLSearchParams(); if (pickup) q.set('pickup', pickup); if (ret) q.set('return', ret); navigate(`/book${q.toString() ? `?${q.toString()}` : ''}`); }}>
-                <label>Pickup date<input type="date" name="pickup" /></label>
-                <label>Return date<input type="date" name="return" /></label>
-                <button type="submit">Check dates</button>
+              <form onSubmit={(e) => { e.preventDefault(); void checkHeroAvailability(); }}>
+                <label>Pickup date<input type="date" name="pickup" value={heroPickup} onChange={(e) => setHeroPickup(e.target.value)} /></label>
+                <label>Return date<input type="date" name="return" value={heroReturn} onChange={(e) => setHeroReturn(e.target.value)} /></label>
+                <button type="submit" disabled={availChecking}>{availChecking ? 'Checking…' : 'Check availability'}</button>
               </form>
+              {availMessage && <p className="hero-avail-message" role="status">{availMessage}</p>}
+              {availResults && (() => {
+                const own = availResults.find((r) => r.vehicle.id === 'v1');
+                const others = availResults.filter((r) => r.vehicle.id !== 'v1' && r.available);
+                if (own?.available) {
+                  return (
+                    <div className="hero-avail-result hero-avail-yes" role="status">
+                      <strong>Good news — the Suzuki Swift is available for those dates.</strong>
+                      <button type="button" onClick={() => bookVehicle('v1')}>Book the Swift</button>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="hero-avail-result hero-avail-no" role="status">
+                    <strong>The Suzuki Swift is booked for those dates.</strong>
+                    {others.length > 0 ? (
+                      <>
+                        <span>These cars on the site are available instead:</span>
+                        <ul>
+                          {others.map(({ vehicle }) => (
+                            <li key={vehicle.id}>
+                              <span>{vehicle.name} — Bds${vehicle.rate}/day</span>
+                              <button type="button" onClick={() => bookVehicle(vehicle.id)}>Book this car</button>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <span>No other cars are available for those dates either — try different dates.</span>
+                    )}
+                  </div>
+                );
+              })()}
               {!user && <a href="#signin" onClick={(e) => { e.preventDefault(); setShowProfileModal(true); }}>Optional sign-in to save details</a>}
             </div>
           </div>

@@ -4051,3 +4051,13 @@ html,body{max-width:100%;overflow-x:hidden}
 .site-main:has(> .landing-page){width:100%;max-width:none;margin:0;padding:0;background-color:var(--color-black)}
 .landing-page{width:100%;max-width:none;margin:0}
 @media(max-width:768px){.site-main:has(> .landing-page){padding:0}.landing-hero{min-height:auto !important;padding:var(--space-10) 0 !important}}
+
+/* Homepage hero availability result */
+.hero-avail-message{margin-top:12px;font-weight:600}
+.hero-avail-result{margin-top:14px;padding:14px;border:2px solid #111;background:#fff}
+.hero-avail-result strong{display:block;margin-bottom:8px}
+.hero-avail-yes{background:#fff7cc}
+.hero-avail-result ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.hero-avail-result li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #ddd;padding-top:10px}
+.hero-avail-result button{min-height:42px;padding:8px 16px;background:var(--color-yellow);border:2px solid #111;font-weight:800;cursor:pointer}
+.hero-avail-result button:active{transform:scale(.96)}

@@ -97,8 +97,10 @@ function App() {
     const q = new URLSearchParams(location.search);
     const pickup = q.get('pickup') || undefined;
     const ret = q.get('return') || undefined;
+    const vehicle = q.get('vehicle') || undefined;
     return {
       step: 1,
+      vehicleId: vehicle,
       pickupDate: parseISODate(pickup) ? pickup : undefined,
       returnDate: parseISODate(ret) ? ret : undefined,
       pickupTime: '09:00',
@@ -119,11 +121,13 @@ function App() {
     const q = new URLSearchParams(location.search);
     const pickup = q.get('pickup') || undefined;
     const ret = q.get('return') || undefined;
-    if (!parseISODate(pickup) && !parseISODate(ret)) return;
+    const vehicle = q.get('vehicle') || undefined;
+    if (!parseISODate(pickup) && !parseISODate(ret) && !vehicle) return;
     setBooking((prev) => ({
       ...prev,
       pickupDate: parseISODate(pickup) ? pickup : prev.pickupDate,
       returnDate: parseISODate(ret) ? ret : prev.returnDate,
+      vehicleId: vehicle || prev.vehicleId,
     }));
     if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
     if (parseISODate(ret)) setTypedReturn(typedDateValue(ret));

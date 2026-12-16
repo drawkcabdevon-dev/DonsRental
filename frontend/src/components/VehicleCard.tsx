@@ -24,47 +24,46 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
   ].filter(Boolean);
 
   return (
-    <motion.div whileTap={{ scale: 0.98 }} transition={{ duration: 0.2 }} style={{ height: '100%' }}>
+    <motion.div whileTap={{ scale: 0.99 }} transition={{ duration: 0.15 }} style={{ height: '96px' }}>
       <Card
-        className={`vehicle-card cursor-pointer transition-fast ${
-          isSelected ? 'border-4 border-bau-yellow bg-bau-off-white' : ''
-        }`}
+        className={`vehicle-card cursor-pointer ${isSelected ? 'vehicle-card--selected' : ''}`}
         onClick={() => onSelect(vehicle)}
         onKeyDown={handleKeyDown}
         tabIndex={0}
         role="radio"
         aria-checked={isSelected}
         aria-label={`${vehicle.name} - Bds$${vehicle.rate} per day`}
-        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'stretch', height: '100%' }}
+        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', height: '96px', boxSizing: 'border-box', padding: 'var(--space-3)', overflow: 'hidden' }}
       >
         <div
-          className="vehicle-image-container rounded-md border-2 border-bau-black"
+          className="vehicle-image-container"
           style={{
-            backgroundColor: 'var(--color-surface)',
+            backgroundColor: 'var(--color-background)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: '104px', minHeight: '84px', flexShrink: 0, overflow: 'hidden',
+            width: '88px', height: '72px', aspectRatio: '11 / 9', flex: '0 0 88px', overflow: 'hidden',
+            border: '2px solid var(--color-charcoal)',
           }}
         >
           {vehicle.imageUrl ? (
-            <img src={vehicle.imageUrl} alt={`${vehicle.name} rental car`}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={vehicle.imageUrl} alt={`${vehicle.name} rental car`} width={88} height={72} loading="lazy" decoding="async"
+              style={{ width: '88px', height: '72px', objectFit: 'cover', display: 'block' }} />
           ) : (
-            <Car size={36} aria-hidden="true" />
+            <Car size={30} aria-hidden="true" />
           )}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-2)' }}>
-            <h3 className="text-base font-bold text-uppercase" style={{ margin: 0 }}>{vehicle.name}</h3>
-            <p className="text-base font-bold text-bau-yellow-accessible" style={{ margin: 0, whiteSpace: 'nowrap' }}
+            <h3 className="text-sm font-extrabold text-uppercase" style={{ margin: 0, flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{vehicle.name}</h3>
+            <p className="vehicle-price font-extrabold text-bau-yellow-accessible" style={{ margin: 0, whiteSpace: 'nowrap', flex: '0 0 auto' }}
               aria-label={`${vehicle.rate} Barbados dollars per day`}>
               Bds${vehicle.rate}<span className="text-xs font-normal text-bau-gray">/day</span>
             </p>
           </div>
-          {vehicle.description && (
-            <p className="text-xs text-bau-gray" style={{ margin: '2px 0 6px' }}>{vehicle.description}</p>
-          )}
-          <div className="flex flex-wrap" style={{ marginTop: '6px', gap: '4px' }}>
-            {chips.map((chip, idx) => (
+          <p className="text-xs text-bau-gray" style={{ margin: '2px 0 0', height: '16px', lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {vehicle.description || '\u00a0'}
+          </p>
+          <div className="flex" style={{ marginTop: '6px', gap: '4px', height: '24px', overflow: 'hidden', flexWrap: 'nowrap' }}>
+            {chips.slice(0, 3).map((chip, idx) => (
               <Badge key={idx} variant="secondary">{chip}</Badge>
             ))}
             {isSelected && (

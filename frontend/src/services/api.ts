@@ -67,7 +67,7 @@ export const api = {
   },
 
   // Submit booking
-  async createBooking(booking: BookingData): Promise<ApiResponse<{ bookingId: string }>> {
+  async createBooking(booking: BookingData): Promise<ApiResponse<{ bookingId: string; status?: string; responseDeadline?: string; responseWindowHours?: number }>> {
     const response = await fetch(`${API_BASE}/bookings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -87,6 +87,45 @@ export const api = {
     };
   },
 
+
+  async requestOwnerMagicLink(email: string): Promise<{ success: boolean; message: string }> {
+    const r = await fetch(`${API_BASE}/owner/auth/request-link`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+    if (!r.ok) throw new Error('Could not send sign-in link');
+    return r.json();
+  },
+  async exchangeOwnerMagicLink(token: string): Promise<{ success: boolean; email: string }> {
+    const r = await fetch(`${API_BASE}/owner/auth/exchange`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Sign-in link invalid or expired. Request a new one.'); }
+    return r.json();
+  },
+  async ownerLogout(): Promise<void> {
+    await fetch(`${API_BASE}/owner/auth/logout`, { method: 'POST', credentials: 'include' });
+  },
+  async getOwnerMe(): Promise<any> {
+    const r = await fetch(`${API_BASE}/owner/me`, { credentials: 'include' });
+    if (!r.ok) throw new Error('Not signed in');
+    return r.json();
+  },
+  async setOwnerCarAvailability(inquiryId: string, available: boolean): Promise<any> {
+    const r = await fetch(`${API_BASE}/owner/cars/${inquiryId}/availability`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ available }) });
+    if (!r.ok) throw new Error('Could not update availability');
+    return r.json();
+  },
+  async setOwnerCarRate(inquiryId: string, dailyRate: number): Promise<any> {
+    const r = await fetch(`${API_BASE}/owner/cars/${inquiryId}/rate`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dailyRate }) });
+    if (!r.ok) throw new Error('Could not save rate');
+    return r.json();
+  },
+  async getOwnerLead(leadId: string, token: string): Promise<any> {
+    const r = await fetch(`${API_BASE}/owner/leads/${leadId}?token=${encodeURIComponent(token)}`, { credentials: 'include' });
+    if (!r.ok) throw new Error('This request link is invalid or expired.');
+    return r.json();
+  },
+  async respondOwnerLead(leadId: string, action: 'accept' | 'decline', token = ''): Promise<any> {
+    const r = await fetch(`${API_BASE}/owner/leads/${leadId}/respond`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, token }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Could not save your response'); }
+    return r.json();
+  },
 
   async submitOwnerInquiry(inquiry: OwnerInquiry): Promise<{ success: boolean; inquiryId: string }> {
     const response = await fetch(`${API_BASE}/owner-inquiries`, {

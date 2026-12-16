@@ -20,6 +20,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { LandingPage } from './pages/LandingPage';
 import { ListYourCar } from './pages/ListYourCar';
+import { OwnerDashboard, OwnerAuth, OwnerLeadAction } from './pages/OwnerDashboard';
 import { useStepTransition } from './hooks/useAnimations';
 import { useRouteHead } from './hooks/useRouteHead';
 import { Check, X, AlertTriangle, MessageSquare, Calendar, Car, Zap, ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
@@ -56,6 +57,8 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [bookingRef, setBookingRef] = useState('');
+  const [pendingOwner, setPendingOwner] = useState(false);
+  const [responseWindowHours, setResponseWindowHours] = useState(24);
   const [capturedImageData, setCapturedImageData] = useState<string | null>(null);
   const [capturedPhotoPreview, setCapturedPhotoPreview] = useState<string | null>(null);
   const [scanningLicense, setScanningLicense] = useState(false);
@@ -561,7 +564,12 @@ function App() {
       const response = await api.createBooking(bookingData);
       if (response.success && response.bookingRef) {
         setBookingRef(response.bookingRef);
-        addToast('success', `Booking confirmed! Reference: ${response.bookingRef}`);
+        const pending = response.data?.status === 'PendingOwner';
+        setPendingOwner(pending);
+        setResponseWindowHours(response.data?.responseWindowHours || 24);
+        addToast('success', pending
+          ? `Request sent! Confirmation within ${response.data?.responseWindowHours || 24} hours. Reference: ${response.bookingRef}`
+          : `Booking confirmed! Reference: ${response.bookingRef}`);
 
         // Auto-save profile for logged-in users
         if (user) {
@@ -663,6 +671,9 @@ function App() {
           <Route path="/terms" element={<TermsAndConditions />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
           <Route path="/list-your-car" element={<ListYourCar />} />
+          <Route path="/owner" element={<OwnerDashboard />} />
+          <Route path="/owner/auth" element={<OwnerAuth />} />
+          <Route path="/owner/leads/:leadId" element={<OwnerLeadAction />} />
           <Route path="/" element={
             <LandingPage
               onBookNow={() => navigate('/book')}
@@ -1044,6 +1055,8 @@ function App() {
               email={booking.customerEmail || ''}
               photoUrl={booking.licensePhotoUrl || ''}
               headingRef={stepHeadingRef}
+              pendingOwner={pendingOwner}
+              responseWindowHours={responseWindowHours}
             />
 
             {/* Profile Creation Prompt */}
@@ -1093,7 +1106,7 @@ function App() {
               onClick={handleNextStep}
               isLoading={loading}
             >
-              {step === 5 ? <><Check size={16} /> Confirm Booking</> : <>Next <ArrowRight size={16} /></>}
+              {step === 5 ? <><Check size={16} /> {selectedVehicle?.requiresOwnerConfirmation ? 'Request Booking' : 'Confirm Booking'}</> : <>Next <ArrowRight size={16} /></>}
             </Button>
           </div>
         )}

@@ -1289,3 +1289,131 @@
     border-top-color: var(--lyc-line);
   }
 }
+
+/* ── Horizontal flow (Devon, 2026-12-16) ─────────────
+   How / money / tracking sit side by side in a snap scroller so the
+   page does not feel like endless vertical scroll. Buttons, dots,
+   swipe and keyboard all move between panels. */
+.lyc-hscroll-wrap {
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+}
+
+.lyc-hscroll-controls {
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.lyc-hscroll-label {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-yellow);
+}
+
+.lyc-hscroll-label span {
+  color: var(--lyc-muted);
+  font-weight: 400;
+}
+
+.lyc-hscroll-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lyc-hscroll-buttons button {
+  width: 52px;
+  height: 52px;
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border: none;
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 140ms var(--lyc-ease-out), opacity 140ms ease, box-shadow 140ms ease;
+}
+
+.lyc-hscroll-buttons button:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-hscroll-buttons button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.lyc-hscroll-buttons button:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.lyc-hscroll {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.lyc-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+.lyc-hscroll:focus-visible {
+  outline: 3px solid var(--color-yellow);
+  outline-offset: -3px;
+}
+
+.lyc-panel {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  max-width: none;
+  margin: 0;
+  padding-left: max(var(--space-6), calc((100vw - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-right: max(var(--space-6), calc((100vw - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-top: var(--space-10);
+  padding-bottom: var(--space-12);
+}
+
+.lyc-hscroll-dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-8);
+}
+
+.lyc-hscroll-dots span {
+  width: 28px;
+  height: 4px;
+  background: var(--lyc-line);
+  transition: background-color 200ms ease;
+}
+
+.lyc-hscroll-dots span.lyc-dot-active {
+  background: var(--color-yellow);
+}
+
+@media (max-width: 560px) {
+  .lyc-hscroll-controls {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+
+  .lyc-panel {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyc-hscroll {
+    scroll-behavior: auto;
+  }
+}

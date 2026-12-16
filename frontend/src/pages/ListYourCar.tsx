@@ -151,6 +151,22 @@ export function ListYourCar() {
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
+  const hscrollRef = useRef<HTMLDivElement>(null);
+  const [panelIndex, setPanelIndex] = useState(0);
+
+  const scrollToPanel = (index: number) => {
+    const el = hscrollRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(2, index));
+    el.scrollTo({ left: clamped * el.clientWidth, behavior: 'smooth' });
+    setPanelIndex(clamped);
+  };
+
+  const onHscroll = () => {
+    const el = hscrollRef.current;
+    if (!el || el.clientWidth === 0) return;
+    setPanelIndex(Math.round(el.scrollLeft / el.clientWidth));
+  };
 
   // Earnings calculator (example only — nothing is submitted from here).
   const [calcRate, setCalcRate] = useState('120');
@@ -315,8 +331,35 @@ export function ListYourCar() {
         </div>
       </section>
 
+            {/* ── Marquee ──────────────────────────────────── */}
+      <div className="lyc-marquee" aria-label={MARQUEE_ITEMS.join('. ')}>
+        <div className="lyc-marquee-track" aria-hidden="true">
+          {[0, 1].map((copy) => (
+            <div className="lyc-marquee-group" key={copy}>
+              {MARQUEE_ITEMS.map((item) => (
+                <span className="lyc-marquee-item" key={item}>
+                  {item} <span className="lyc-marquee-dot">•</span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      {/* ── Horizontal flow: how / money / tracking ──── */}
+      <div className="lyc-hscroll-wrap">
+        <div className="lyc-hscroll-controls">
+          <p className="lyc-hscroll-label" aria-live="polite">
+            {['How it works', 'The money, plainly', 'Every rental tracked'][panelIndex]}
+            <span> {panelIndex + 1} / 3 — scroll sideways</span>
+          </p>
+          <div className="lyc-hscroll-buttons">
+            <button type="button" onClick={() => scrollToPanel(panelIndex - 1)} disabled={panelIndex === 0} aria-label="Previous section">←</button>
+            <button type="button" onClick={() => scrollToPanel(panelIndex + 1)} disabled={panelIndex === 2} aria-label="Next section">→</button>
+          </div>
+        </div>
+        <div className="lyc-hscroll" ref={hscrollRef} onScroll={onHscroll} tabIndex={0} aria-label="How it works, the money, and tracking — scroll sideways">
       {/* ── How it works ─────────────────────────────── */}
-      <section className="lyc-section" aria-labelledby="lyc-how-heading">
+      <section className="lyc-section lyc-panel" aria-labelledby="lyc-how-heading">
         <Reveal>
           <p className="lyc-eyebrow">Process</p>
           <h2 id="lyc-how-heading">How it works</h2>
@@ -366,23 +409,8 @@ export function ListYourCar() {
         </ol>
       </section>
 
-      {/* ── Marquee ──────────────────────────────────── */}
-      <div className="lyc-marquee" aria-label={MARQUEE_ITEMS.join('. ')}>
-        <div className="lyc-marquee-track" aria-hidden="true">
-          {[0, 1].map((copy) => (
-            <div className="lyc-marquee-group" key={copy}>
-              {MARQUEE_ITEMS.map((item) => (
-                <span className="lyc-marquee-item" key={item}>
-                  {item} <span className="lyc-marquee-dot">•</span>
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* ── The money, plainly ───────────────────────── */}
-      <section className="lyc-section" aria-labelledby="lyc-money-heading">
+      <section className="lyc-section lyc-panel" aria-labelledby="lyc-money-heading">
         <Reveal>
           <p className="lyc-eyebrow">Transparent math</p>
           <h2 id="lyc-money-heading">The money, plainly.</h2>
@@ -465,7 +493,7 @@ export function ListYourCar() {
       </section>
 
       {/* ── Tracking / control ───────────────────────── */}
-      <section className="lyc-section" aria-labelledby="lyc-tracking-heading">
+      <section className="lyc-section lyc-panel" aria-labelledby="lyc-tracking-heading">
         <Reveal>
           <p className="lyc-eyebrow">Owner dashboard</p>
           <h2 id="lyc-tracking-heading">Every rental tracked. Total control.</h2>
@@ -560,6 +588,14 @@ export function ListYourCar() {
           </ul>
         </Reveal>
       </section>
+
+        </div>
+        <div className="lyc-hscroll-dots" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className={i === panelIndex ? 'lyc-dot-active' : ''} />
+          ))}
+        </div>
+      </div>
 
       {/* ── Intake form ──────────────────────────────── */}
       <section className="lyc-section lyc-form-section" aria-labelledby="lyc-form-heading">

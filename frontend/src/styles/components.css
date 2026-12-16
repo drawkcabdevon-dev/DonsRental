@@ -770,9 +770,29 @@ h2:focus-visible {
 
 .vehicle-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-auto-rows: 96px;
   gap: var(--space-3);
 }
+
+/* Skeleton reserves the exact card footprint while vehicles load (no CLS) */
+.vehicle-card-skeleton {
+  height: 96px;
+  box-sizing: border-box;
+  border: 3px solid var(--color-charcoal);
+  background: var(--color-surface);
+  padding: var(--space-3);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+.vehicle-card-skeleton__img {
+  width: 88px; height: 72px; aspect-ratio: 11 / 9; flex: 0 0 88px;
+  border: 2px solid var(--color-charcoal);
+}
+.vehicle-card-skeleton__lines { flex: 1; min-width: 0; }
+.vehicle-card-skeleton__line { height: 14px; margin-bottom: 8px; }
+.vehicle-card-skeleton__line--short { width: 55%; }
 
 .section-heading {
   font-size: var(--font-size-2xl);
@@ -1426,7 +1446,9 @@ h2:focus-visible {
 
   /* Vehicle card image: shorter on mobile */
   .vehicle-image-container {
-    height: 200px !important;
+    width: 88px !important;
+    height: 72px !important;
+    aspect-ratio: 11 / 9;
   }
 
   /* Summary card: reduce padding */
@@ -3100,17 +3122,20 @@ h2:focus-visible {
 
 /* Vehicle card hover */
 .vehicle-card {
-  transition: all 0.2s ease;
-  padding: var(--space-4);
+  /* Constant 3px border: selection recolours it, never resizes the card */
+  border: 3px solid var(--color-charcoal);
+  background: var(--color-surface);
+  box-shadow: 4px 4px 0 var(--color-charcoal);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-
 .vehicle-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 4px 4px 0 var(--color-yellow);
 }
-
-.vehicle-card.selected {
-  animation: pulseGlow 2s ease-in-out infinite;
+.vehicle-price { font-size: clamp(0.95rem, 4.5vw, 1.125rem); line-height: 1.1; }
+.vehicle-card--selected {
+  border-color: var(--color-yellow);
+  background: var(--color-background);
+  box-shadow: inset 0 0 0 2px var(--color-yellow), 4px 4px 0 var(--color-charcoal);
 }
 
 /* Calendar day hover */

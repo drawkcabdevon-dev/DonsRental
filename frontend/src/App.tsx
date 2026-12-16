@@ -727,7 +727,18 @@ function App() {
           <div ref={step1Ref} className="step-container">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Choose Your Vehicle</h2>
             {loading ? (
-              <DrivingLoader message="Loading vehicles..." variant="compact" />
+              <div className="vehicle-list" role="status" aria-label="Loading vehicles">
+                {[0,1].map(i=>(
+                  <div key={i} className="vehicle-card-skeleton" aria-hidden="true">
+                    <div className="vehicle-card-skeleton__img loading-shimmer" />
+                    <div className="vehicle-card-skeleton__lines">
+                      <div className="vehicle-card-skeleton__line loading-shimmer" />
+                      <div className="vehicle-card-skeleton__line vehicle-card-skeleton__line--short loading-shimmer" />
+                      <div className="vehicle-card-skeleton__line vehicle-card-skeleton__line--short loading-shimmer" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
               <>
                 {/* Calendar + Vehicle Selection */}

@@ -47,6 +47,8 @@ export function AdminDashboard() {
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [inquiries, setInquiries] = useState<OwnerInquiry[]>([]);
   const [toggling, setToggling] = useState<string|null>(null);
+  const [rateDrafts, setRateDrafts] = useState<Record<string,string>>({});
+  const [savingRate, setSavingRate] = useState<string|null>(null);
   const [adminTab, setAdminTab] = useState<'bookings'|'inquiries'>('bookings');
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const googleInitRef = useRef(false);
@@ -164,6 +166,7 @@ export function AdminDashboard() {
   const fetchInquiries = async () => { try { const r=await fetch(`${API_BASE}/admin/owner-inquiries`,{credentials:'include'}); if(r.ok){ const d=await r.json(); setInquiries(d.inquiries||[]); } } catch {} };
   useEffect(()=>{ if(authenticated) fetchInquiries(); },[authenticated]);
   const setInquiryToggles = async (id:string, patch:{verified?:boolean; showOnSite?:boolean}) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/toggles`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(patch)}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status,verified:d.verified,showOnSite:d.showOnSite}:x)); } catch { setError('Failed to update inquiry toggles'); } finally { setToggling(null); } };
+  const saveInquiryRate = async (id:string) => { const rate=Number(rateDrafts[id]); if(!Number.isFinite(rate)||rate<=0){ setError('Daily rate must be more than Bds$0'); return; } setSavingRate(id); setError(''); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/rate`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({dailyRate:rate})}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed to save rate'); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,dailyRate:String(d.dailyRate)}:x)); setRateDrafts(prev=>{const n={...prev}; delete n[id]; return n;}); } catch(e) { setError(e instanceof Error?e.message:'Failed to save rate'); } finally { setSavingRate(null); } };
   // Check for existing session on mount, then load bookings if valid
   useEffect(() => {
     const checkSession = async () => {
@@ -388,6 +391,20 @@ export function AdminDashboard() {
                   <div style={{fontWeight:'var(--font-weight-extrabold)'}}>{q.year} {q.make} {q.model} — {q.registration}</div>
                   <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)'}}>{q.inquiryId} · {q.ownerName} · {q.phone} {q.email}</div>
                   <div style={{fontSize:'var(--font-size-sm)'}}>{q.location} · {q.dailyRate?`Bds$${q.dailyRate}/day`:'Rate not stated'}</div>
+                  <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,flexWrap:'wrap'}}>
+                    <label htmlFor={`rate-${q.inquiryId}`} style={{fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase'}}>Daily rate Bds$</label>
+                    <input id={`rate-${q.inquiryId}`} type="number" inputMode="decimal" min={1} step="1" placeholder="120"
+                      value={rateDrafts[q.inquiryId] ?? q.dailyRate ?? ''}
+                      onChange={e=>setRateDrafts(prev=>({...prev,[q.inquiryId]:e.target.value}))}
+                      onKeyDown={e=>{if(e.key==='Enter') saveInquiryRate(q.inquiryId);}}
+                      style={{width:100,padding:'6px 8px',fontFamily:'inherit',fontSize:'var(--font-size-sm)',border:'2px solid var(--color-charcoal)',backgroundColor:'var(--color-background)'}} />
+                    <button type="button" disabled={savingRate===q.inquiryId || (rateDrafts[q.inquiryId] ?? q.dailyRate ?? '')===String(q.dailyRate??'')}
+                      onClick={()=>saveInquiryRate(q.inquiryId)}
+                      style={{padding:'6px 14px',fontFamily:'inherit',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-extrabold)',textTransform:'uppercase',border:'2px solid var(--color-charcoal)',backgroundColor:'var(--color-yellow)',cursor:'pointer',opacity:savingRate===q.inquiryId?0.5:1}}>
+                      {savingRate===q.inquiryId?'Saving…':'Save rate'}
+                    </button>
+                    {listed && <span style={{fontSize:'var(--font-size-xs)',color:'var(--color-dark-gray)'}}>Updates site listing</span>}
+                  </div>
                   {q.notes && <div style={{fontSize:'var(--font-size-sm)',color:'var(--color-dark-gray)',maxWidth:520}}>{q.notes}</div>}
                 </div>
               </div>

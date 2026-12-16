@@ -1417,3 +1417,20 @@
     scroll-behavior: auto;
   }
 }
+
+/* Full-bleed like the homepage: site-main otherwise boxes the page
+   into a 1120px column with side margins (Devon, 2026-12-16). */
+.site-main:has(> .lyc-page) {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-black);
+}
+
+/* Panel padding centres content at container width using the panel's
+   own width, not 100vw (which squeezed panels inside the old column). */
+.lyc-panel {
+  padding-left: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-right: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
+}

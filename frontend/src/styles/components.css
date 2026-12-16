@@ -4072,3 +4072,19 @@ html,body{max-width:100%;overflow-x:hidden}
   margin-bottom:var(--space-8);
 }
 .pricing-packages-grid{gap:var(--space-4);align-items:start}
+
+/* Frontend audit fixes 2026-12-16 */
+.step-heading { color: #0a0a0a !important; }
+.calendar-legend { flex-wrap: wrap; row-gap: 6px; }
+.calendar-legend-hint { flex-basis: 100%; font-style: normal !important; }
+body { padding-bottom: 96px; }
+input[type="file"] { color: inherit; font: inherit; }
+input[type="file"]::file-selector-button {
+  background: var(--color-yellow); color: #0a0a0a; border: none;
+  font-weight: 800; text-transform: uppercase; padding: 10px 16px;
+  margin-right: 12px; cursor: pointer;
+}
+@media (max-width: 640px) {
+  .chat-widget { bottom: 16px; right: 16px; }
+  .chat-toggle { width: 48px; height: 48px; }
+}

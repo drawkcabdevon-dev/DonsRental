@@ -1445,8 +1445,35 @@ def _log_booking_notification(req: BookingRequest, ref: str):
 
 # ── Google Sheets Integration ──────────────────────────
 
+BOOKING_HEADERS = [
+    'bookingId','status','createdAt','vehicleId','vehicleName',
+    'pickupDate','pickupTime','returnDate','returnTime',
+    'custName','custEmail','custPhone','custAddress',
+    'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
+    'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
+    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
+    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
+]  # 29 columns, A-AC
+
+def _booking_col_letter(i: int) -> str:
+    s = ''
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
 def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, status: str = 'Confirmed') -> bool:
-    """Append a booking row to the Google Sheet. Returns True on success."""
+    """Append a booking row to the Google Sheet. Returns True on success.
+
+    The row is built by header name against the sheet's actual headers:
+    the live Bookings tab predates totalDays (and the trailing licence /
+    driver columns), so a positional 29-value row both overflowed its
+    26-column grid (Sheets rejected the AA header write, failing the
+    append) and shifted values left of their headers. Expand the grid
+    to A-AC before writing any header, add missing headers at the end,
+    then place every value under its own header.
+    """
     if not SPREADSHEET_ID:
         logger.warning("No SPREADSHEET_ID set — skipping sheet write")
         return False
@@ -1467,90 +1494,117 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             total_days = _calculate_days(req.pickupDate, req.returnDate,
                                          req.pickupTime, req.returnTime)
 
-        row = [[
-            ref,
-            status,
-            datetime.utcnow().isoformat(),
-            req.vehicleId or 'v1',
-            vehicle_name,
-            req.pickupDate or '',
-            req.pickupTime or '',
-            req.returnDate or '',
-            req.returnTime or '',
-            req.customerName or '',
-            req.customerEmail or '',
-            req.customerPhone or '',
-            req.customerAddress or '',
-            req.licenseNumber or '',
-            req.licenseExpiry or '',
-            req.licenseIssuer or '',
-            req.licenseClass or '',
-            'pay_on_pickup',
-            total_cost,  # Use server-calculated cost
-            total_days,
-            '',  # invoice_sent_at
-            '',  # notes
-            req.licensePhotoUrl or '',  # licensePhotoUrl
-            req.dateOfBirth or '',  # dateOfBirth
-            req.dropoffLocation or '',  # dropoffLocation
-            req.pickupLocation or '',  # pickupLocation
-            req.licenseIssueDate or '',  # licenseIssueDate
-            req.additionalDriverName or '',  # additionalDriverName
-            req.additionalDriverLicenseNumber or '',  # additionalDriverLicenseNumber
-        ]]
+        values = {
+            'bookingId': ref,
+            'status': status,
+            'createdAt': datetime.utcnow().isoformat(),
+            'vehicleId': req.vehicleId or 'v1',
+            'vehicleName': vehicle_name,
+            'pickupDate': req.pickupDate or '',
+            'pickupTime': req.pickupTime or '',
+            'returnDate': req.returnDate or '',
+            'returnTime': req.returnTime or '',
+            'custName': req.customerName or '',
+            'custEmail': req.customerEmail or '',
+            'custPhone': req.customerPhone or '',
+            'custAddress': req.customerAddress or '',
+            'licenseNum': req.licenseNumber or '',
+            'licenseExpiry': req.licenseExpiry or '',
+            'licenseIssuer': req.licenseIssuer or '',
+            'licenseClass': req.licenseClass or '',
+            'paymentMethod': 'pay_on_pickup',
+            'totalAmount': total_cost,  # server-calculated cost
+            'totalDays': total_days,
+            'invoiceSentAt': '',
+            'notes': '',
+            'licensePhotoUrl': req.licensePhotoUrl or '',
+            'dateOfBirth': req.dateOfBirth or '',
+            'dropoffLocation': req.dropoffLocation or '',
+            'pickupLocation': req.pickupLocation or '',
+            'licenseIssueDate': req.licenseIssueDate or '',
+            'additionalDriverName': req.additionalDriverName or '',
+            'additionalDriverLicenseNumber': req.additionalDriverLicenseNumber or '',
+        }
 
-        # Ensure the Bookings sheet exists and has the correct headers
+        # Ensure the Bookings sheet exists, its grid fits A-AC, and every
+        # BOOKING_HEADERS name is present before writing headers/row.
         with _sheet_creation_lock:
             spreadsheet = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
-            existing = [s['properties']['title'] for s in spreadsheet.get('sheets', [])]
-            if 'Bookings' not in existing:
+            sheets = {s['properties']['title']: s['properties']
+                      for s in spreadsheet.get('sheets', [])}
+            if 'Bookings' not in sheets:
                 try:
                     svc.spreadsheets().batchUpdate(
                         spreadsheetId=SPREADSHEET_ID,
-                        body={'requests': [{'addSheet': {'properties': {'title': 'Bookings'}}}]},
+                        body={'requests': [{'addSheet': {'properties': {
+                            'title': 'Bookings',
+                            'gridProperties': {'columnCount': len(BOOKING_HEADERS)},
+                        }}}]},
                     ).execute()
                 except HttpError as e:
                     if e.resp.status == 403 and 'conditionNotMet' in str(e):
                         logger.info("Bookings sheet created by concurrent request — continuing")
+                        spreadsheet = svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+                        sheets = {s['properties']['title']: s['properties']
+                                  for s in spreadsheet.get('sheets', [])}
                     else:
                         raise
-                headers = [[
-                    'bookingId','status','createdAt','vehicleId','vehicleName',
-                    'pickupDate','pickupTime','returnDate','returnTime',
-                    'custName','custEmail','custPhone','custAddress',
-                    'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
-                    'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
-                    'licenseIssueDate','additionalDriverName','additionalDriverLicenseNumber',
-                ]]
+            props = sheets.get('Bookings') or {}
+            grid = props.get('gridProperties') or {}
+            if props and int(grid.get('columnCount') or 0) < len(BOOKING_HEADERS):
+                svc.spreadsheets().batchUpdate(
+                    spreadsheetId=SPREADSHEET_ID,
+                    body={'requests': [{'updateSheetProperties': {
+                        'properties': {
+                            'sheetId': props['sheetId'],
+                            'gridProperties': {'columnCount': len(BOOKING_HEADERS)},
+                        },
+                        'fields': 'gridProperties.columnCount',
+                    }}]},
+                ).execute()
+                logger.info("Expanded Bookings grid to %d columns (A-AC)", len(BOOKING_HEADERS))
+            result = svc.spreadsheets().values().get(
+                spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:AC1',
+            ).execute()
+            headers = [h.strip() for h in (result.get('values', [[]])[0] if result.get('values') else [])]
+            while headers and not headers[-1]:
+                headers.pop()
+            if not headers:
+                headers = list(BOOKING_HEADERS)
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
                     range='Bookings!A1',
-                    valueInputOption='USER_ENTERED',
-                    body={'values': headers},
+                    valueInputOption='RAW',
+                    body={'values': [headers]},
                 ).execute()
             else:
-                # Sheet exists - check if licensePhotoUrl header is present
-                result = svc.spreadsheets().values().get(
-                    spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
-                ).execute()
-                existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation', 'licenseIssueDate', 'additionalDriverName', 'additionalDriverLicenseNumber'):
-                  if _h not in existing_headers:
-                    next_col_index = len(existing_headers)
-                    col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
+                missing = [h for h in BOOKING_HEADERS if h not in headers]
+                if missing and props and int(grid.get('columnCount') or 0) < len(headers) + len(missing):
+                    svc.spreadsheets().batchUpdate(
+                        spreadsheetId=SPREADSHEET_ID,
+                        body={'requests': [{'updateSheetProperties': {
+                            'properties': {
+                                'sheetId': props['sheetId'],
+                                'gridProperties': {'columnCount': len(headers) + len(missing)},
+                            },
+                            'fields': 'gridProperties.columnCount',
+                        }}]},
+                    ).execute()
+                if missing:
+                    start_col = _booking_col_letter(len(headers))
                     svc.spreadsheets().values().update(
                         spreadsheetId=SPREADSHEET_ID,
-                        range=f'Bookings!{col_letter}1',
-                        valueInputOption='USER_ENTERED',
-                        body={'values': [[_h]]},
+                        range=f'Bookings!{start_col}1',
+                        valueInputOption='RAW',
+                        body={'values': [missing]},
                     ).execute()
-                    existing_headers.append(_h)
-                    logger.info("Added %s header to existing Bookings sheet", _h)
+                    headers.extend(missing)
+                    logger.info("Added missing Bookings headers: %s", ', '.join(missing))
 
+        row = [[values.get(h, '') for h in headers]]
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:AZ',
+            range='Bookings!A:AC',
             valueInputOption='RAW',
             body={'values': row},
         ).execute()
@@ -1558,14 +1612,13 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AZ): %s %s",
-            ref, SPREADSHEET_ID, e.resp.status, e.reason,
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:AC): %s %s — %s",
+            ref, SPREADSHEET_ID, e.resp.status, e.reason, e,
         )
         return False
     except Exception as e:
-        logger.error("Failed to write booking %s to Google Sheet: %s", ref, e)
+        logger.error("Failed to write booking %s to Google Sheet: %s", ref, e, exc_info=True)
         return False
-
 
 def _find_license_photo_col(svc, spreadsheet_id: str) -> str:
     """Find the column letter for licensePhotoUrl in the Bookings sheet headers."""
@@ -1622,20 +1675,34 @@ def _update_photo_url_in_sheet(booking_ref: str, photo_url: str) -> bool:
 
 @app.get("/api/vehicles")
 async def get_vehicles():
+    # Public fleet (hero suggestion, homepage fleet, /book list all read
+    # this): owner cars only when verified AND shown AND owner-available,
+    # marked test vehicles never — re-checked here at read time so a stale
+    # Vehicles row can never leak onto a public surface. House vehicles
+    # (e.g. v1 Suzuki Swift) have no owner inquiry; being in the Vehicles
+    # sheet is what shows them, unless test-marked.
     # Owner cars: all submitted photos live on the OwnerInquiries row
     # (photoPaths permanent, re-signed in _fetch_owner_inquiries).
     owner_photos={}
+    inquiries={}
     try:
         for o in _fetch_owner_inquiries():
             iid=str(o.get('inquiryId',''))
             if iid:
-                owner_photos['own-'+iid.replace('OI-','').lower()]=[u for u in o.get('photos',[]) if u]
+                vid='own-'+iid.replace('OI-','').lower()
+                inquiries[vid]=o
+                owner_photos[vid]=[u for u in o.get('photos',[]) if u]
     except Exception as e:
-        logger.warning("Owner vehicle photos lookup failed: %s", e)
+        # Fail closed for owner cars below (no inquiry => not public);
+        # house vehicles still list.
+        logger.warning("Owner vehicle lookup failed: %s", e)
     out=[]
     for v in _fetch_vehicles_from_sheet():
         if int(v.get("rate") or 0) > 0:
+            if not _is_public_vehicle(v, inquiries.get(str(v.get("id","")))):
+                continue
             v=dict(v); v["features"]=_normalize_features(v.get("features")); v["requiresOwnerConfirmation"]=str(v.get("id","")).startswith("own-")
+            v["verified"]=True; v["showOnSite"]=True
             photos=owner_photos.get(str(v.get("id",""))) or v.get("imageUrls") or ([v["imageUrl"]] if v.get("imageUrl") else [])
             v["imageUrls"]=photos
             if photos:
@@ -2112,6 +2179,46 @@ def _inquiry_flags(o: dict) -> dict:
     return {'verified': verified, 'showOnSite': bool(show and verified),
             'acceptanceEmailSent': email_sent}
 
+_TEST_MARKER_RE = re.compile(r'\btest\b', re.IGNORECASE)
+
+def _is_test_marked(*records) -> bool:
+    """Marked test vehicle/inquiry — never public, even if verified+shown.
+
+    There is no explicit test flag in the sheet schema today; the marking
+    convention is the word TEST in the name (e.g. 'TEST PhotoUploadTest',
+    'TEST DO NOT FULFIL'). An explicit isTest/testVehicle/test flag column,
+    if one is ever added, is honoured too. Admin/owner views still see
+    test vehicles; only public surfaces filter them out.
+    """
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        for key in ('isTest', 'istest', 'testVehicle', 'testvehicle', 'test'):
+            if key in rec and _truthy(rec.get(key)):
+                return True
+        for key in ('name', 'make', 'model', 'ownerName'):
+            if _TEST_MARKER_RE.search(str(rec.get(key) or '')):
+                return True
+    return False
+
+def _is_public_vehicle(vehicle: dict, inquiry) -> bool:
+    """Public-surface gate for one Vehicles row.
+
+    Marked test vehicles are never public. Owner cars (own-*) are public
+    only when their inquiry is verified AND shown AND owner-available;
+    a missing inquiry (deleted row, lookup failure) fails closed. House
+    vehicles have no inquiry and are shown by being in the Vehicles sheet.
+    """
+    if _is_test_marked(vehicle, inquiry):
+        return False
+    if str(vehicle.get('id', '')).startswith('own-'):
+        if not inquiry:
+            return False
+        flags = _inquiry_flags(inquiry)
+        available = _truthy(inquiry.get('ownerAvailable')) if str(inquiry.get('ownerAvailable', '')).strip() else True
+        return bool(flags['verified'] and flags['showOnSite'] and available)
+    return True
+
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
@@ -2166,7 +2273,14 @@ async def admin_owner_inquiries(request: Request, key: str = ""):
     return {"inquiries": _fetch_owner_inquiries()}
 
 def _upsert_vehicle(svc, o: dict, vehicle_id: str):
-    """Idempotent Vehicles upsert (one row per inquiry), never touches v1."""
+    """Idempotent Vehicles upsert (one row per inquiry), never touches v1.
+
+    Marked test inquiries are never materialised into the public fleet,
+    even when verified+shown; any stale row for them is removed instead.
+    """
+    if _is_test_marked(o):
+        _delete_vehicle_rows(svc, vehicle_id)
+        return
     vrows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='Vehicles!A:Z').execute().get('values',[])
     vheaders=[h.strip().lower() for h in vrows[0]] if vrows else ['id','name','rate','seats','transmission','fueltype','imageurl']
     paths=[x.strip() for x in str(o.get('photoPaths','')).splitlines() if x.strip()]
@@ -2216,7 +2330,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
             new_show=False
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
         owner_available=_truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
-        if new_verified and new_show and owner_available:
+        if new_verified and new_show and owner_available and not _is_test_marked(o):
             _upsert_vehicle(svc, o, vehicle_id)
             status='Listed'
         else:
@@ -2270,7 +2384,7 @@ async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest
         o['dailyRate']=rate
         flags=_inquiry_flags(o)
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
-        shown=bool(flags['verified'] and flags['showOnSite'])
+        shown=bool(flags['verified'] and flags['showOnSite'] and not _is_test_marked(o))
         if shown:
             _upsert_vehicle(svc, o, vehicle_id)
         return {"success":True,"inquiryId":inquiry_id,"dailyRate":rate,"vehicleId":vehicle_id,"onSite":shown}
@@ -3242,7 +3356,7 @@ def _owner_car_view(o: dict) -> dict:
             'name': f"{o.get('year','')} {o.get('make','')} {o.get('model','')}".strip(),
             'registration': o.get('registration',''), 'dailyRate': o.get('dailyRate',''),
             'verified': flags['verified'], 'showOnSite': flags['showOnSite'],
-            'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available),
+            'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available and not _is_test_marked(o)),
             'photos': o.get('photos', [])}
 
 @app.get("/api/owner/me")
@@ -3379,7 +3493,7 @@ async def admin_leads(request: Request, key: str = ""):
     return {"leads": [{**l, 'statusLabel': lead_status_label(l.get('status',''))} for l in _fetch_leads()[::-1]]}
 
 
-SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth"}
+SPA_ROUTES = {"", "book", "admin", "terms", "privacy", "list-your-car", "owner", "owner/auth", "how-it-works"}
 
 # Short-lived because these change on deploy/crawl, not per build.
 _REVALIDATE_DAILY = {"robots.txt", "sitemap.xml", "manifest.json", "seo-routes.json"}

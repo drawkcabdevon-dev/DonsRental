@@ -1479,3 +1479,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Step cards become a swipeable carousel on mobile (Devon). */
+@media (max-width: 900px) {
+  .lyc-steps {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lyc-steps::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lyc-steps > li {
+    flex: 0 0 86%;
+    scroll-snap-align: start;
+  }
+
+  .lyc-steps > li + li {
+    border-top: none;
+    border-left: var(--border-normal) solid var(--lyc-line);
+  }
+}

@@ -1,7 +1,7 @@
 const TermsAndConditions = () => {
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: 'var(--space-8) var(--space-4)', fontFamily: 'var(--font-family-base)' }}>
-      <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 56, width: 'auto', marginBottom: 'var(--space-4)' }} />
+      <div style={{ display: 'inline-block', backgroundColor: '#0a0a0a', padding: '12px 20px', marginBottom: 'var(--space-4)' }}><img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 56, width: 'auto', display: 'block' }} /></div>
       <h1 style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-6)', color: '#1a1a1a' }}>
         Terms & Conditions
       </h1>

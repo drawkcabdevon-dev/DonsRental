@@ -454,7 +454,8 @@ function App() {
     setError('');
 
     if (step === 1 && !booking.vehicleId) {
-      setError('Please select a vehicle');
+      setError('Please select a vehicle to continue');
+      addToast('error', 'Please select a vehicle to continue');
       return;
     }
     if (step === 2) {
@@ -814,7 +815,7 @@ function App() {
               </div>
             ) : (
               <>
-                <p className="section-desc">Book as a guest — no sign-in required. Choose the car first, then your dates on the next step.</p>
+                <p className="section-desc">Book as a guest — no sign-in required. Pay at pick-up, free cancellation to 24 hours before pickup, drivers 21+. Choose the car first, then your dates.</p>
                 <div className="vehicle-list">
                   {vehicles.map((vehicle) => (
                     <VehicleCard
@@ -1190,7 +1191,15 @@ function App() {
         )}
             </div>
           } />
-          <Route path="*" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />
+          <Route path="/how-it-works" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />
+          <Route path="*" element={(
+            <div style={{ backgroundColor: '#0a0a0a', color: '#fff', minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '48px 24px' }}>
+              <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 72, width: 'auto', marginBottom: 24 }} />
+              <h2 style={{ textTransform: 'uppercase', fontSize: 'clamp(2rem,6vw,3.5rem)', margin: '0 0 12px' }}>Wrong turn.</h2>
+              <p style={{ color: 'rgba(255,255,255,0.7)', marginBottom: 28 }}>That page does not exist. The cars are this way.</p>
+              <Link to="/book" style={{ backgroundColor: 'var(--color-yellow)', color: '#0a0a0a', fontWeight: 800, textTransform: 'uppercase', padding: '14px 28px', textDecoration: 'none' }}>Book a car</Link>
+            </div>
+          )} />
         </Routes>
       </main>
 

@@ -275,10 +275,7 @@ export function AdminDashboard() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-background)' }}>
         <div style={{ maxWidth: '420px', width: '100%', padding: 'var(--space-8)', backgroundColor: 'var(--color-surface)', border: '4px solid var(--color-charcoal)', borderRadius: 'var(--radius-3)' }}>
           <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
-            <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 72, width: 'auto', margin: '0 auto var(--space-3)', display: 'block' }} />
-            <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-extrabold)', textTransform: 'uppercase', margin: 0 }}>
-              Master Admin
-            </h1>
+            <img src={`${import.meta.env.BASE_URL}dons-rental-logo-black.svg`} alt="Don's Rental" style={{ height: 72, width: 'auto', margin: '0 auto var(--space-3)', display: 'block' }} />
             <p style={{ color: 'var(--color-dark-gray)', marginTop: 'var(--space-2)', fontSize: 'var(--font-size-sm)' }}>
               Sign in with your Google account to manage bookings.
             </p>
@@ -321,9 +318,6 @@ export function AdminDashboard() {
             <a href="/" aria-label="Don's Rental — home" style={{ display: 'inline-flex', alignItems: 'center' }}>
               <svg viewBox="0 0 24 24" width="36" height="36" fill="var(--color-yellow)" stroke="var(--color-yellow)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>
             </a>
-            <h1 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-extrabold)', textTransform: 'uppercase', margin: 0 }}>
-              Master Admin
-            </h1>
             <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-medium-gray)', marginLeft: 'var(--space-2)' }}>{adminEmail}</span>
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-3)' }}>

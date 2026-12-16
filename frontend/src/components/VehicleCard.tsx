@@ -18,7 +18,8 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
       onSelect(vehicle);
     }
   };
-  const images = [...new Set([...(vehicle.imageUrls || []), vehicle.imageUrl].filter(Boolean) as string[])];
+  const rawImages = [...new Set([...(vehicle.imageUrls || []), vehicle.imageUrl].filter(Boolean) as string[])];
+  const images = rawImages.length ? rawImages : (vehicle.id === 'v1' ? ['/vehicle.webp'] : []);
   const [photoIdx, setPhotoIdx] = useState(0);
   const touchX = useRef<number | null>(null);
   const idx = images.length ? Math.min(photoIdx, images.length - 1) : 0;

@@ -1,13 +1,19 @@
-/* Marketplace Slice 1 — List your car.
+/* List your car — redesign 2026-12-16 from Google Stitch direction.
    Brand: Don's Rental Bauhaus neo-brutalist tokens (variables.css):
-   yellow #FFCC00, black, light gray ground, Space Grotesk, sharp corners,
-   2px borders. No gradients, no icon tiles, no badge pills. */
+   yellow #FFCC00, black, light gray ground, Space Grotesk + IBM Plex Mono,
+   sharp corners, 2px borders, hard offset shadows. Motion is
+   scroll-driven: reveals fade grey-to-black and slide up once, the
+   85/15 bar fills on entry, marquee pauses on hover. Reduced motion
+   removes movement, never feedback. */
 
 .lyc-page {
   --lyc-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --lyc-shadow: 6px 6px 0 var(--color-black);
+  --lyc-shadow-sm: 4px 4px 0 var(--color-black);
   background: var(--color-light-gray);
   color: var(--color-black);
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 .lyc-page :focus-visible {
@@ -15,31 +21,84 @@
   outline-offset: 2px;
 }
 
+/* ── Scroll reveal ────────────────────────────────── */
+.lyc-reveal {
+  opacity: 0.25;
+  transform: translateY(24px);
+  transition:
+    opacity 600ms var(--lyc-ease-out),
+    transform 600ms var(--lyc-ease-out);
+}
+
+.lyc-reveal-shown {
+  opacity: 1;
+  transform: none;
+}
+
+.lyc-highlight {
+  background: var(--color-yellow);
+  color: var(--color-black);
+  padding: 0 0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.lyc-price-chip {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border: var(--border-normal) solid var(--color-black);
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.lyc-eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-yellow-accessible);
+  margin-bottom: var(--space-3);
+}
+
 /* ── Hero ─────────────────────────────────────────── */
 .lyc-hero {
+  border-bottom: var(--border-normal) solid var(--color-black);
+}
+
+.lyc-hero-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: var(--space-10);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: var(--space-12);
   align-items: center;
   max-width: var(--max-width-container);
   margin: 0 auto;
-  padding: var(--space-16) var(--space-6) var(--space-12);
+  padding: var(--space-16) var(--space-6) var(--space-16);
+  min-height: min(78vh, 720px);
 }
 
-.lyc-kicker {
+.lyc-kicker-chip {
+  display: inline-block;
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--color-yellow-accessible);
-  margin-bottom: var(--space-4);
+  border: var(--border-normal) solid var(--color-black);
+  background: var(--color-white);
+  padding: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .lyc-hero h1 {
-  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  font-size: clamp(2.75rem, 6vw, 4.75rem);
   font-weight: 800;
-  line-height: 1.05;
+  line-height: 1.02;
   letter-spacing: var(--letter-spacing-tight);
   text-wrap: balance;
   margin-bottom: var(--space-6);
@@ -54,21 +113,33 @@
   text-wrap: pretty;
 }
 
+.lyc-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+}
+
 .lyc-cta {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 52px;
+  gap: var(--space-3);
+  min-height: 56px;
   padding: var(--space-3) var(--space-8);
   background: var(--color-yellow);
   color: var(--color-black);
   border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow-sm);
+  font-family: var(--font-mono);
   font-size: var(--font-size-base);
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   text-decoration: none;
-  transition: transform 140ms var(--lyc-ease-out), background-color 140ms ease;
+  transition:
+    transform 140ms var(--lyc-ease-out),
+    box-shadow 140ms var(--lyc-ease-out),
+    background-color 140ms ease;
 }
 
 .lyc-cta:hover {
@@ -76,18 +147,23 @@
 }
 
 .lyc-cta:active {
-  transform: scale(0.96);
+  transform: translate(4px, 4px) scale(0.99);
+  box-shadow: 0 0 0 var(--color-black);
 }
 
 .lyc-hero-note {
-  margin-top: var(--space-4);
-  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
   color: var(--color-medium-gray);
-  max-width: 30rem;
 }
 
 .lyc-hero-photo {
   margin: 0;
+  border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow);
+  background: var(--color-white);
 }
 
 .lyc-hero-photo img {
@@ -96,108 +172,497 @@
   height: auto;
   aspect-ratio: 10 / 7;
   object-fit: cover;
-  border: var(--border-normal) solid var(--color-black);
-  outline: 1px solid rgba(0, 0, 0, 0.1);
-  outline-offset: -1px;
+  border-bottom: var(--border-normal) solid var(--color-black);
 }
 
 .lyc-hero-photo figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.lyc-hero-caption {
   margin-top: var(--space-3);
   font-size: var(--font-size-sm);
   color: var(--color-medium-gray);
 }
 
-/* ── How it works ─────────────────────────────────── */
-.lyc-how,
-.lyc-form-section {
-  max-width: var(--max-width-container);
-  margin: 0 auto;
-  padding: var(--space-12) var(--space-6);
+/* ── Earnings strip ───────────────────────────────── */
+.lyc-earnings {
+  background: var(--color-white);
+  border-bottom: var(--border-normal) solid var(--color-black);
 }
 
-.lyc-how h2,
-.lyc-form-section h2 {
-  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+.lyc-earnings-inner {
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-10) var(--space-6);
+}
+
+.lyc-earnings-line {
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
   font-weight: 800;
   letter-spacing: var(--letter-spacing-tight);
+  margin-bottom: var(--space-6);
+}
+
+.lyc-split-bar {
+  display: flex;
+  border: var(--border-normal) solid var(--color-black);
+  min-height: 52px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+}
+
+.lyc-split-owner,
+.lyc-split-fee {
+  display: flex;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  transform-origin: left center;
+  transition: transform 900ms var(--lyc-ease-out) 150ms;
+}
+
+.lyc-split-owner {
+  flex: 0 0 85%;
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border-right: var(--border-normal) solid var(--color-black);
+}
+
+.lyc-split-fee {
+  flex: 1 1 auto;
+  justify-content: center;
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+/* Bar fills when its reveal enters view. */
+.lyc-reveal:not(.lyc-reveal-shown) .lyc-split-owner,
+.lyc-reveal:not(.lyc-reveal-shown) .lyc-split-fee {
+  transform: scaleX(0);
+}
+
+.lyc-earnings-note {
+  margin-top: var(--space-4);
+  color: var(--color-medium-gray);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Sections ─────────────────────────────────────── */
+.lyc-section {
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-6);
+}
+
+.lyc-section h2 {
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: var(--letter-spacing-tight);
   text-wrap: balance;
+  margin-bottom: var(--space-6);
+}
+
+.lyc-section-lede {
+  font-size: var(--font-size-lg);
+  line-height: 1.55;
+  color: var(--color-charcoal);
+  max-width: 44rem;
+  margin-bottom: var(--space-10);
+  text-wrap: pretty;
+}
+
+/* ── How it works ─────────────────────────────────── */
+.lyc-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow);
+  background: var(--color-white);
+}
+
+.lyc-steps > li + li {
+  border-left: var(--border-normal) solid var(--color-black);
+}
+
+.lyc-step-panel {
+  height: 100%;
+  padding: var(--space-8) var(--space-6);
+  display: flex;
+  flex-direction: column;
+}
+
+.lyc-step-panel-alt {
+  background: var(--color-light-gray);
+}
+
+.lyc-step-number {
+  font-family: var(--font-mono);
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: var(--space-6);
+}
+
+.lyc-step-panel h3 {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  margin-bottom: var(--space-3);
+}
+
+.lyc-step-panel p {
+  line-height: 1.55;
+  color: var(--color-charcoal);
+}
+
+.lyc-step-foot {
+  margin-top: auto;
+  padding-top: var(--space-8);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-yellow-accessible);
+}
+
+/* ── Marquee ──────────────────────────────────────── */
+.lyc-marquee {
+  background: var(--color-yellow);
+  border-top: var(--border-normal) solid var(--color-black);
+  border-bottom: var(--border-normal) solid var(--color-black);
+  overflow: hidden;
+  padding: var(--space-3) 0;
+}
+
+.lyc-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: lyc-marquee 28s linear infinite;
+}
+
+.lyc-marquee:hover .lyc-marquee-track {
+  animation-play-state: paused;
+}
+
+.lyc-marquee-group {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.lyc-marquee-item {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  padding-right: var(--space-8);
+}
+
+.lyc-marquee-dot {
+  padding-left: var(--space-8);
+}
+
+@keyframes lyc-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* ── Calculator ───────────────────────────────────── */
+.lyc-calculator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-10);
+  background: var(--color-white);
+  border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow);
+  padding: var(--space-8);
+}
+
+.lyc-calc-controls .lyc-field {
   margin-bottom: var(--space-8);
 }
 
-.lyc-steps {
-  list-style: none;
-  counter-reset: lyc-step;
+.lyc-calc-controls input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--color-black);
+  cursor: pointer;
+}
+
+.lyc-calc-callouts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-8);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.lyc-calc-callouts p {
+  border: var(--border-normal) solid var(--color-black);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lyc-calc-callouts strong {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.lyc-calc-callouts span {
+  font-size: var(--font-size-sm);
+  color: var(--color-charcoal);
+  line-height: 1.45;
+}
+
+.lyc-calc-result {
+  border: var(--border-normal) solid var(--color-black);
+  padding: var(--space-6);
+  align-self: start;
+}
+
+.lyc-calc-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: var(--space-6);
+}
+
+.lyc-calc-result dl {
+  margin-bottom: var(--space-6);
+}
+
+.lyc-calc-result dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-black);
+}
+
+.lyc-calc-result dt {
+  color: var(--color-charcoal);
+}
+
+.lyc-calc-result dd {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.lyc-calc-monthly-label {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-medium-gray);
+  margin-bottom: var(--space-2);
+}
+
+.lyc-calc-monthly {
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 800;
+  letter-spacing: var(--letter-spacing-tight);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-3);
+}
+
+.lyc-calc-monthly-note {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-medium-gray);
+}
+
+/* ── Dashboard example ────────────────────────────── */
+.lyc-dashboard {
+  background: var(--color-white);
+  border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow);
   margin-bottom: var(--space-10);
 }
 
-.lyc-steps li {
-  counter-increment: lyc-step;
+.lyc-dashboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: var(--border-normal) solid var(--color-black);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.lyc-dashboard-example {
+  background: var(--color-black);
+  color: var(--color-yellow);
+  padding: 2px 8px;
+  font-size: var(--font-size-xs);
+}
+
+.lyc-dashboard-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.lyc-dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.lyc-dashboard-table th,
+.lyc-dashboard-table td {
+  text-align: left;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-black);
+}
+
+.lyc-dashboard-table th {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-medium-gray);
+}
+
+.lyc-dashboard-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.lyc-dashboard-share {
+  font-weight: 800;
+  background: #fff3b3;
+}
+
+.lyc-dashboard-side {
+  border-left: var(--border-normal) solid var(--color-black);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+}
+
+.lyc-dashboard-side-head {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: var(--space-4);
+}
+
+.lyc-dashboard-side dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-black);
+  font-size: var(--font-size-sm);
+}
+
+.lyc-dashboard-side dt {
+  color: var(--color-medium-gray);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: var(--font-size-xs);
+}
+
+.lyc-dashboard-side dd {
+  font-weight: 700;
+}
+
+.lyc-dashboard-total {
+  margin-top: auto;
+  padding-top: var(--space-6);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.lyc-dashboard-total strong {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 2rem;
+  font-weight: 800;
+  background: var(--color-yellow);
+  border: var(--border-normal) solid var(--color-black);
+  padding: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lyc-control-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.lyc-control-list li {
   border-top: var(--border-thick) solid var(--color-black);
   padding-top: var(--space-4);
 }
 
-.lyc-steps li::before {
-  content: counter(lyc-step);
-  display: block;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-2xl);
-  font-weight: 700;
-  color: var(--color-yellow-accessible);
-  margin-bottom: var(--space-2);
-}
-
-.lyc-steps h3,
-.lyc-money h3 {
+.lyc-control-list h3 {
   font-size: var(--font-size-lg);
-  font-weight: 700;
+  font-weight: 800;
   margin-bottom: var(--space-2);
 }
 
-.lyc-steps p,
-.lyc-money p {
+.lyc-control-list p {
   line-height: 1.55;
   color: var(--color-charcoal);
-  text-wrap: pretty;
-}
-
-.lyc-money {
-  background: var(--color-black);
-  color: var(--color-white);
-  padding: var(--space-8);
-  max-width: 46rem;
-}
-
-.lyc-money p {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.lyc-money strong {
-  color: var(--color-yellow);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ── Form ─────────────────────────────────────────── */
 .lyc-form-section {
-  padding-bottom: var(--space-20);
+  padding-top: var(--space-12);
 }
 
 .lyc-form-intro {
-  font-size: var(--font-size-base);
-  line-height: 1.55;
+  font-size: var(--font-size-lg);
   color: var(--color-charcoal);
-  max-width: 42rem;
   margin-bottom: var(--space-8);
-  scroll-margin-top: var(--space-8);
+  scroll-margin-top: 96px;
 }
 
 .lyc-form {
   background: var(--color-white);
   border: var(--border-normal) solid var(--color-black);
+  box-shadow: var(--lyc-shadow);
   padding: var(--space-8);
-  max-width: 56rem;
+  max-width: 880px;
 }
 
 .lyc-form fieldset {
@@ -207,7 +672,7 @@
 
 .lyc-form legend {
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -216,8 +681,8 @@
 
 .lyc-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5) var(--space-6);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
 }
 
 .lyc-field-wide {
@@ -226,73 +691,66 @@
 
 .lyc-field label {
   display: block;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   margin-bottom: var(--space-2);
 }
 
 .lyc-optional {
-  font-weight: 400;
   color: var(--color-medium-gray);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.lyc-field input,
+.lyc-field input[type='text'],
+.lyc-field input[type='tel'],
+.lyc-field input[type='email'],
+.lyc-field input[type='number'],
 .lyc-field textarea {
   width: 100%;
-  min-height: 48px;
+  min-height: 52px;
   padding: var(--space-3) var(--space-4);
-  background: var(--color-light-gray);
   border: var(--border-normal) solid var(--color-black);
-  border-radius: var(--radius-0);
-  font: inherit;
-  font-size: var(--font-size-base);
+  border-radius: 0;
+  background: var(--color-white);
   color: var(--color-black);
-  touch-action: manipulation;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  transition: box-shadow 140ms var(--lyc-ease-out);
 }
 
 .lyc-field textarea {
-  min-height: 0;
+  min-height: auto;
   resize: vertical;
 }
 
 .lyc-field input:focus,
 .lyc-field textarea:focus {
-  background: var(--color-white);
-  outline: 3px solid var(--color-yellow);
-  outline-offset: 0;
+  outline: none;
+  box-shadow: var(--lyc-shadow-sm);
 }
 
-.lyc-field input[aria-invalid='true'],
-.lyc-field textarea[aria-invalid='true'] {
-  border-color: var(--color-error);
+.lyc-photo-drop {
+  border: var(--border-normal) dashed var(--color-black);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
 }
 
-.lyc-error {
-  margin-top: var(--space-2);
+.lyc-photo-drop input[type='file'] {
+  max-width: 100%;
+  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-error);
-}
-
-.lyc-error-summary {
-  border: var(--border-normal) solid var(--color-error);
-  background: #fef2f2;
-  color: var(--color-error);
-  font-weight: 600;
-  padding: var(--space-4);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-3);
 }
 
 .lyc-hint {
-  margin-top: var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--color-medium-gray);
+  margin-top: var(--space-2);
   line-height: 1.45;
-}
-
-.lyc-hint strong {
-  color: var(--color-black);
-  font-variant-numeric: tabular-nums;
 }
 
 .lyc-photo-list {
@@ -304,120 +762,720 @@
 }
 
 .lyc-photo-list li {
-  width: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 120px;
+  font-size: var(--font-size-xs);
+  color: var(--color-medium-gray);
+  overflow-wrap: anywhere;
 }
 
 .lyc-photo-list img {
-  display: block;
-  width: 96px;
-  height: 72px;
-  object-fit: cover;
   border: var(--border-normal) solid var(--color-black);
+  object-fit: cover;
 }
 
-.lyc-photo-list span {
-  display: block;
-  margin-top: var(--space-1);
-  font-size: var(--font-size-xs);
-  color: var(--color-medium-gray);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lyc-error {
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin-top: var(--space-2);
+}
+
+.lyc-error-summary {
+  border: var(--border-normal) solid var(--color-error);
+  background: #fef2f2;
+  color: var(--color-error);
+  font-weight: 700;
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .lyc-submit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
-  padding: var(--space-3) var(--space-10);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-4) var(--space-8);
   background: var(--color-yellow);
   color: var(--color-black);
   border: var(--border-normal) solid var(--color-black);
-  font: inherit;
+  box-shadow: var(--lyc-shadow-sm);
+  font-family: var(--font-mono);
   font-size: var(--font-size-base);
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: transform 140ms var(--lyc-ease-out), background-color 140ms ease;
+  transition:
+    transform 140ms var(--lyc-ease-out),
+    box-shadow 140ms var(--lyc-ease-out),
+    background-color 140ms ease;
 }
 
-.lyc-submit:hover {
+.lyc-submit:hover:not(:disabled) {
   background: var(--color-yellow-dark);
 }
 
-.lyc-submit:active {
-  transform: scale(0.96);
+.lyc-submit:active:not(:disabled) {
+  transform: translate(4px, 4px) scale(0.99);
+  box-shadow: 0 0 0 var(--color-black);
+}
+
+.lyc-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .lyc-submit-note {
-  margin-top: var(--space-4);
   font-size: var(--font-size-sm);
   color: var(--color-medium-gray);
-  line-height: 1.5;
-}
-
-.lyc-submit-note a,
-.lyc-back a {
-  color: var(--color-black);
-  font-weight: 600;
-  text-underline-offset: 3px;
+  margin-top: var(--space-4);
+  text-align: center;
 }
 
 .lyc-handoff {
-  margin-top: var(--space-6);
   border: var(--border-normal) solid var(--color-black);
-  background: var(--color-light-gray);
+  background: var(--color-yellow);
+  font-weight: 700;
   padding: var(--space-4);
-  line-height: 1.55;
+  margin-top: var(--space-6);
 }
 
 .lyc-back {
   margin-top: var(--space-8);
-  color: var(--color-medium-gray);
+  color: var(--color-charcoal);
 }
 
-/* ── Narrow screens ───────────────────────────────── */
-@media (max-width: 860px) {
-  .lyc-hero {
-    grid-template-columns: minmax(0, 1fr);
-    padding-top: var(--space-10);
+.lyc-back a {
+  color: var(--color-black);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+/* ── Responsive ───────────────────────────────────── */
+@media (max-width: 900px) {
+  .lyc-hero-inner {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    padding-top: var(--space-12);
+    gap: var(--space-10);
   }
 
   .lyc-steps {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
+    grid-template-columns: 1fr;
+  }
+
+  .lyc-steps > li + li {
+    border-left: none;
+    border-top: var(--border-normal) solid var(--color-black);
+  }
+
+  .lyc-calculator {
+    grid-template-columns: 1fr;
+    padding: var(--space-6);
+  }
+
+  .lyc-dashboard-body {
+    grid-template-columns: 1fr;
+  }
+
+  .lyc-dashboard-side {
+    border-left: none;
+    border-top: var(--border-normal) solid var(--color-black);
+  }
+
+  .lyc-control-list {
+    grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 620px) {
-  .lyc-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 560px) {
+  .lyc-section {
+    padding: var(--space-12) var(--space-4);
+  }
+
+  .lyc-hero-inner,
+  .lyc-earnings-inner {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+
+  .lyc-grid,
+  .lyc-calc-callouts {
+    grid-template-columns: 1fr;
   }
 
   .lyc-form {
-    padding: var(--space-6) var(--space-5);
+    padding: var(--space-6) var(--space-4);
   }
 
-  .lyc-submit,
-  .lyc-cta {
-    width: 100%;
+  .lyc-split-owner span {
+    font-size: var(--font-size-xs);
   }
 
-  .lyc-money {
-    padding: var(--space-6) var(--space-5);
+  .lyc-dashboard-table th,
+  .lyc-dashboard-table td {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* ── Reduced motion ───────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .lyc-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .lyc-split-owner,
+  .lyc-split-fee {
+    transform: none;
+    transition: none;
+  }
+
+  .lyc-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+
+  .lyc-cta,
+  .lyc-submit {
+    transition: background-color 140ms ease;
+  }
+
+  .lyc-cta:active,
+  .lyc-submit:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ── Match the site feel (Devon, 2026-12-16) ─────────
+   The landing page is black with white/yellow type, a faint yellow
+   grid, charcoal cards and uppercase headings. This page follows it
+   instead of the light Stitch ground. */
+.lyc-page {
+  --lyc-panel: var(--color-charcoal);
+  --lyc-muted: rgba(255, 255, 255, 0.65);
+  --lyc-line: var(--color-dark-gray);
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.lyc-page :focus-visible {
+  outline-color: var(--color-yellow);
+}
+
+.lyc-eyebrow {
+  color: var(--color-yellow);
+}
+
+.lyc-section h2,
+.lyc-hero h1 {
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+
+.lyc-lede,
+.lyc-section-lede {
+  color: var(--lyc-muted);
+}
+
+/* Hero: centred, logo, yellow rule, faint grid — like the landing hero. */
+.lyc-hero {
+  position: relative;
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+  background-image:
+    linear-gradient(rgba(255, 204, 0, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 204, 0, 0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+.lyc-hero-inner {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-12);
+  max-width: 980px;
+}
+
+.lyc-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lyc-hero-logo {
+  max-width: clamp(240px, 42vw, 420px);
+  height: auto;
+  display: block;
+}
+
+.lyc-hero-rule {
+  height: 4px;
+  width: 200px;
+  background: var(--color-yellow);
+  margin: var(--space-6) auto;
+}
+
+.lyc-kicker-chip {
+  background: transparent;
+  color: var(--color-yellow);
+  border-color: rgba(255, 204, 0, 0.4);
+}
+
+.lyc-hero .lyc-lede {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.lyc-hero-actions {
+  justify-content: center;
+}
+
+.lyc-hero-note {
+  color: var(--lyc-muted);
+}
+
+.lyc-cta {
+  border: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+
+.lyc-cta:hover {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-cta:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.lyc-hero-photo {
+  background: var(--lyc-panel);
+  border-color: var(--lyc-line);
+  box-shadow: none;
+  width: min(880px, 100%);
+}
+
+.lyc-hero-photo img {
+  border-bottom: 4px solid var(--color-yellow);
+}
+
+.lyc-hero-photo figcaption {
+  color: var(--color-white);
+}
+
+.lyc-hero-caption {
+  color: var(--lyc-muted);
+  text-align: center;
+}
+
+/* Earnings strip on charcoal. */
+.lyc-earnings {
+  background: var(--lyc-panel);
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+}
+
+.lyc-earnings-line {
+  color: var(--color-white);
+  text-transform: uppercase;
+}
+
+.lyc-split-bar {
+  border-color: var(--color-yellow);
+}
+
+.lyc-split-owner {
+  border-right-color: var(--color-black);
+}
+
+.lyc-split-fee {
+  background: var(--color-black);
+}
+
+.lyc-earnings-note {
+  color: var(--lyc-muted);
+}
+
+/* Panels: charcoal cards, dark-gray borders, yellow accents. */
+.lyc-steps,
+.lyc-calculator,
+.lyc-dashboard,
+.lyc-form {
+  background: var(--lyc-panel);
+  border-color: var(--lyc-line);
+  box-shadow: none;
+  color: var(--color-white);
+}
+
+.lyc-steps > li + li {
+  border-left-color: var(--lyc-line);
+}
+
+.lyc-step-panel-alt {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lyc-step-number {
+  color: var(--color-yellow);
+}
+
+.lyc-step-panel p,
+.lyc-control-list p {
+  color: var(--lyc-muted);
+}
+
+.lyc-step-foot {
+  color: var(--color-yellow);
+}
+
+.lyc-control-list li {
+  border-top-color: var(--color-yellow);
+}
+
+.lyc-calc-callouts p,
+.lyc-calc-result {
+  border-color: var(--lyc-line);
+}
+
+.lyc-calc-callouts span,
+.lyc-calc-result dt {
+  color: var(--lyc-muted);
+}
+
+.lyc-calc-result dl > div,
+.lyc-dashboard-side dl > div {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-calc-monthly-label,
+.lyc-calc-monthly-note,
+.lyc-hint {
+  color: var(--lyc-muted);
+}
+
+.lyc-calc-controls input[type='range'] {
+  accent-color: var(--color-yellow);
+}
+
+.lyc-dashboard-head {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-dashboard-table th {
+  color: var(--lyc-muted);
+}
+
+.lyc-dashboard-table th,
+.lyc-dashboard-table td {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-dashboard-share {
+  background: rgba(255, 204, 0, 0.15);
+  color: var(--color-yellow);
+}
+
+.lyc-dashboard-side {
+  border-left-color: var(--lyc-line);
+}
+
+.lyc-dashboard-side dt {
+  color: var(--lyc-muted);
+}
+
+.lyc-dashboard-total strong {
+  color: var(--color-black);
+  border: none;
+}
+
+/* Form on charcoal, dark inputs like the booking search. */
+.lyc-form-intro {
+  color: var(--lyc-muted);
+}
+
+.lyc-field label {
+  color: var(--color-white);
+}
+
+.lyc-optional {
+  color: var(--lyc-muted);
+}
+
+.lyc-field input[type='text'],
+.lyc-field input[type='tel'],
+.lyc-field input[type='email'],
+.lyc-field input[type='number'],
+.lyc-field textarea {
+  background: var(--color-black);
+  color: var(--color-white);
+  border-color: var(--lyc-line);
+}
+
+.lyc-field input::placeholder,
+.lyc-field textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.lyc-field input:focus,
+.lyc-field textarea:focus {
+  border-color: var(--color-yellow);
+  box-shadow: 0 0 0 1px var(--color-yellow);
+}
+
+.lyc-photo-drop {
+  border-color: rgba(255, 204, 0, 0.4);
+}
+
+.lyc-photo-list li {
+  color: var(--lyc-muted);
+}
+
+.lyc-photo-list img {
+  border-color: var(--lyc-line);
+}
+
+.lyc-error {
+  color: #fca5a5;
+}
+
+.lyc-error-summary {
+  background: rgba(220, 38, 38, 0.12);
+  color: #fca5a5;
+}
+
+.lyc-submit {
+  border: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+
+.lyc-submit:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-submit:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.lyc-submit-note,
+.lyc-back {
+  color: var(--lyc-muted);
+}
+
+.lyc-handoff {
+  color: var(--color-black);
+  border: none;
+}
+
+.lyc-back a {
+  color: var(--color-yellow);
+}
+
+@media (max-width: 900px) {
+  .lyc-steps > li + li {
+    border-top-color: var(--lyc-line);
+  }
+
+  .lyc-dashboard-side {
+    border-top-color: var(--lyc-line);
+  }
+}
+
+/* ── Horizontal flow (Devon, 2026-12-16) ─────────────
+   How / money / tracking sit side by side in a snap scroller so the
+   page does not feel like endless vertical scroll. Buttons, dots,
+   swipe and keyboard all move between panels. */
+.lyc-hscroll-wrap {
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+}
+
+.lyc-hscroll-controls {
+  max-width: var(--max-width-container);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.lyc-hscroll-label {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-yellow);
+}
+
+.lyc-hscroll-label span {
+  color: var(--lyc-muted);
+  font-weight: 400;
+}
+
+.lyc-hscroll-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lyc-hscroll-buttons button {
+  width: 52px;
+  height: 52px;
+  background: var(--color-yellow);
+  color: var(--color-black);
+  border: none;
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 140ms var(--lyc-ease-out), opacity 140ms ease, box-shadow 140ms ease;
+}
+
+.lyc-hscroll-buttons button:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-hscroll-buttons button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.lyc-hscroll-buttons button:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.lyc-hscroll {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.lyc-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+.lyc-hscroll:focus-visible {
+  outline: 3px solid var(--color-yellow);
+  outline-offset: -3px;
+}
+
+.lyc-panel {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  max-width: none;
+  margin: 0;
+  padding-left: max(var(--space-6), calc((100vw - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-right: max(var(--space-6), calc((100vw - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-top: var(--space-10);
+  padding-bottom: var(--space-12);
+}
+
+.lyc-hscroll-dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-8);
+}
+
+.lyc-hscroll-dots span {
+  width: 28px;
+  height: 4px;
+  background: var(--lyc-line);
+  transition: background-color 200ms ease;
+}
+
+.lyc-hscroll-dots span.lyc-dot-active {
+  background: var(--color-yellow);
+}
+
+@media (max-width: 560px) {
+  .lyc-hscroll-controls {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+
+  .lyc-panel {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lyc-cta,
-  .lyc-submit {
-    transition: none;
+  .lyc-hscroll {
+    scroll-behavior: auto;
   }
+}
 
-  .lyc-cta:active,
-  .lyc-submit:active {
-    transform: none;
+/* Full-bleed like the homepage: site-main otherwise boxes the page
+   into a 1120px column with side margins (Devon, 2026-12-16). */
+.site-main:has(> .lyc-page) {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-black);
+}
+
+/* Panel padding centres content at container width using the panel's
+   own width, not 100vw (which squeezed panels inside the old column). */
+.lyc-panel {
+  padding-left: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
+  padding-right: max(var(--space-6), calc((100% - var(--max-width-container)) / 2 + var(--space-6)));
+}
+
+/* Mobile form overflow fix (Devon screenshot 2026-12-16): fieldset and
+   grid tracks default to min-content width, pushing the form past the
+   phone viewport. Everything shrinks to its container now. */
+.lyc-page *,
+.lyc-page *::before,
+.lyc-page *::after {
+  box-sizing: border-box;
+}
+
+.lyc-form {
+  width: 100%;
+  min-width: 0;
+}
+
+.lyc-form fieldset {
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+}
+
+.lyc-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lyc-field {
+  min-width: 0;
+}
+
+.lyc-field input,
+.lyc-field textarea {
+  max-width: 100%;
+}
+
+.lyc-photo-drop {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .lyc-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

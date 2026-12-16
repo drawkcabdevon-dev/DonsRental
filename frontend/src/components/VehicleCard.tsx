@@ -31,7 +31,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
   ].filter(Boolean);
 
   return (
-    <motion.div className="vehicle-card-wrap" whileTap={{ scale: 0.99 }} transition={{ duration: 0.15 }} style={{ height: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}>
+    <motion.div className="vehicle-card-wrap" whileTap={{ scale: 0.99 }} transition={{ duration: 0.15 }} style={{ minHeight: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}>
       <Card
         className={`vehicle-card cursor-pointer ${isSelected ? 'vehicle-card--selected' : ''}`}
         onClick={() => onSelect(vehicle)}
@@ -40,7 +40,7 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
         role="radio"
         aria-checked={isSelected}
         aria-label={`${vehicle.name} - Bds$${vehicle.rate} per day`}
-        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', height: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', padding: 'var(--space-3)', overflow: 'hidden' }}
+        style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', minHeight: '96px', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', padding: 'var(--space-3)', overflow: 'hidden' }}
       >
         <div
           className="vehicle-image-container"
@@ -86,16 +86,16 @@ export function VehicleCard({ vehicle, isSelected, onSelect }: VehicleCardProps)
         </div>
         <div className="vehicle-card__body" style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
           <div className="vehicle-card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-2)', minWidth: 0, maxWidth: '100%' }}>
-            <h3 className="text-sm font-extrabold text-uppercase" style={{ margin: 0, flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{vehicle.name}</h3>
+            <h3 className="text-sm font-extrabold text-uppercase" style={{ margin: 0, flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.25 }}>{vehicle.name}</h3>
             <p className="vehicle-price font-extrabold text-bau-yellow-accessible" style={{ margin: 0, whiteSpace: 'nowrap', flex: '0 0 auto' }}
               aria-label={`${vehicle.rate} Barbados dollars per day`}>
               Bds${vehicle.rate}<span className="text-xs font-normal text-bau-gray">/day</span>
             </p>
           </div>
-          <p className="text-xs text-bau-gray" style={{ margin: '2px 0 0', height: '16px', lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <p className="text-xs text-bau-gray" style={{ margin: '2px 0 0', lineHeight: '16px', overflowWrap: 'anywhere' }}>
             {vehicle.description || '\u00a0'}
           </p>
-          <div className="vehicle-card__chips flex" style={{ marginTop: '6px', gap: '4px', height: '24px', minWidth: 0, maxWidth: '100%', overflow: 'hidden', flexWrap: 'nowrap' }}>
+          <div className="vehicle-card__chips flex" style={{ marginTop: '6px', gap: '4px', minHeight: '24px', minWidth: 0, maxWidth: '100%', flexWrap: 'wrap' }}>
             {chips.slice(0, 3).map((chip, idx) => (
               <Badge key={idx} variant="secondary">{chip}</Badge>
             ))}

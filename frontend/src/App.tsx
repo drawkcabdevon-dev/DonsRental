@@ -52,7 +52,11 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
   useRouteHead();
-  const isLandingPage = location.pathname === '/';
+  // LandingPage also serves the catch-all route, so unknown paths are
+  // landing too — otherwise they'd stack the site header (bolt) above
+  // the landing nav (bolt).
+  const isLandingPage = !['/admin', '/terms', '/privacy', '/list-your-car', '/owner', '/owner/auth', '/book'].includes(location.pathname)
+    && !location.pathname.startsWith('/owner/leads/');
   const [step, setStep] = useState<BookingStep>(1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,8 +97,10 @@ function App() {
     const q = new URLSearchParams(location.search);
     const pickup = q.get('pickup') || undefined;
     const ret = q.get('return') || undefined;
+    const vehicle = q.get('vehicle') || undefined;
     return {
       step: 1,
+      vehicleId: vehicle,
       pickupDate: parseISODate(pickup) ? pickup : undefined,
       returnDate: parseISODate(ret) ? ret : undefined,
       pickupTime: '09:00',
@@ -115,11 +121,13 @@ function App() {
     const q = new URLSearchParams(location.search);
     const pickup = q.get('pickup') || undefined;
     const ret = q.get('return') || undefined;
-    if (!parseISODate(pickup) && !parseISODate(ret)) return;
+    const vehicle = q.get('vehicle') || undefined;
+    if (!parseISODate(pickup) && !parseISODate(ret) && !vehicle) return;
     setBooking((prev) => ({
       ...prev,
       pickupDate: parseISODate(pickup) ? pickup : prev.pickupDate,
       returnDate: parseISODate(ret) ? ret : prev.returnDate,
+      vehicleId: vehicle || prev.vehicleId,
     }));
     if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
     if (parseISODate(ret)) setTypedReturn(typedDateValue(ret));
@@ -699,7 +707,9 @@ function App() {
       <header className="site-header">
         <div className="site-header-inner">
             <h1 className="site-header-title">
-              <Zap className="site-header-logo" aria-hidden="true" /> Don's Rental
+              <Link to="/" aria-label="Don's Rental — home" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Zap size={36} aria-hidden="true" style={{ color: 'var(--color-yellow)' }} fill="var(--color-yellow)" />
+              </Link>
             </h1>
           {user && (
             <div className="site-header-user">
@@ -734,7 +744,7 @@ function App() {
             />
           } />
           <Route path="/book" element={
-            <>
+            <div className="booking-page">
               <Link to="/" className="booking-back-link">
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Don's Rental
               </Link>
@@ -1178,7 +1188,7 @@ function App() {
             </Button>
           </div>
         )}
-            </>
+            </div>
           } />
           <Route path="*" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />
         </Routes>
@@ -1204,7 +1214,7 @@ function App() {
             <a href="tel:+12462682842">+1 (246) 268-2842</a>
           </p>
           <p className="site-footer-copy">
-            © 2026 Don's Car Rental — Barbados. All rights reserved.
+            © 2026 Don's Rental — Barbados. All rights reserved.
           </p>
         </div>
       </footer>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Button, Alert, Spinner } from '../components/index';
-import { Zap, Car, DollarSign, Calendar, Search, ArrowUpDown, Trash2, ChevronUp, ChevronDown, LogOut, X, User, Mail, Phone, MapPin, CreditCard, FileText } from 'lucide-react';
+import { Car, DollarSign, Calendar, Search, ArrowUpDown, Trash2, ChevronUp, ChevronDown, LogOut, X, User, Mail, Phone, MapPin, CreditCard, FileText } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const GOOGLE_CLIENT_ID = '450188951493-kb2oaaugj0esli53sa5hroag335ahkt6.apps.googleusercontent.com';
@@ -275,9 +275,9 @@ export function AdminDashboard() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-background)' }}>
         <div style={{ maxWidth: '420px', width: '100%', padding: 'var(--space-8)', backgroundColor: 'var(--color-surface)', border: '4px solid var(--color-charcoal)', borderRadius: 'var(--radius-3)' }}>
           <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
-            <Zap size={40} style={{ color: 'var(--color-yellow)', margin: '0 auto var(--space-3)' }} fill="var(--color-yellow)" />
+            <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 72, width: 'auto', margin: '0 auto var(--space-3)', display: 'block' }} />
             <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-extrabold)', textTransform: 'uppercase', margin: 0 }}>
-              Owner Dashboard
+              Master Admin
             </h1>
             <p style={{ color: 'var(--color-dark-gray)', marginTop: 'var(--space-2)', fontSize: 'var(--font-size-sm)' }}>
               Sign in with your Google account to manage bookings.
@@ -318,9 +318,11 @@ export function AdminDashboard() {
       <header style={{ backgroundColor: 'var(--color-black)', color: 'var(--color-white)', padding: 'var(--space-6) 0', borderBottom: '4px solid var(--color-yellow)' }}>
         <div style={{ maxWidth: 'var(--max-width-container)', margin: '0 auto', padding: '0 var(--space-6)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-            <Zap size={24} style={{ color: 'var(--color-yellow)' }} fill="var(--color-yellow)" />
+            <a href="/" aria-label="Don's Rental — home" style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="var(--color-yellow)" stroke="var(--color-yellow)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>
+            </a>
             <h1 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-extrabold)', textTransform: 'uppercase', margin: 0 }}>
-              Owner Dashboard
+              Master Admin
             </h1>
             <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-medium-gray)', marginLeft: 'var(--space-2)' }}>{adminEmail}</span>
           </div>

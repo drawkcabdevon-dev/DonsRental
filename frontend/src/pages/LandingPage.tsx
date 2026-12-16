@@ -93,23 +93,25 @@ function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; pre
 const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Insurance Included', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
 function Marquee() {
   const reduced = useReducedMotion();
+  const itemStyle: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' };
+  if (reduced) {
+    return (
+      <div style={{ width: '100%', overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) var(--space-4)', boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 'var(--space-6)', rowGap: 'var(--space-1)' }}>
+          {MARQUEE.map((item) => <span key={item} style={itemStyle}>{item}</span>)}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div style={{ overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) 0' }}>
-      {reduced ? (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', flexWrap: 'wrap', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          {MARQUEE.map((item, i) => (
-            <span key={i} style={{ marginRight: 'var(--space-2)' }} aria-hidden={i >= MARQUEE.length}>{item}</span>
-          ))}
-        </span>
-      ) : (
-        <motion.div animate={{ x: ['0%', '-50%'] }} transition={{ duration: 15, repeat: Infinity, ease: 'linear' }} style={{ display: 'flex', width: 'max-content', gap: 'var(--space-12)' }}>
-          {[...MARQUEE, ...MARQUEE].map((item, i) => (
-            <span key={i} style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }} aria-hidden={i >= MARQUEE.length}>
-              {item}
-            </span>
-          ))}
-        </motion.div>
-      )}
+    <div aria-label={MARQUEE.join(', ')} style={{ width: '100%', maxWidth: '100vw', overflow: 'hidden', backgroundColor: 'var(--color-yellow)', padding: 'var(--space-3) 0', boxSizing: 'border-box' }}>
+      <motion.div animate={{ x: ['0%', '-50%'] }} transition={{ duration: 18, repeat: Infinity, ease: 'linear' }} style={{ display: 'flex', width: 'max-content', willChange: 'transform' }}>
+        {[0, 1].map((copy) => (
+          <div key={copy} aria-hidden={copy === 1} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', paddingRight: 'var(--space-12)', flexShrink: 0 }}>
+            {MARQUEE.map((item) => <span key={item} style={itemStyle}>{item}</span>)}
+          </div>
+        ))}
+      </motion.div>
     </div>
   );
 }
@@ -142,7 +144,7 @@ const STEPS = [
             <div key={name} style={{ flex: 1, padding: 10, borderRadius: 8, border: '2px solid var(--color-yellow)', backgroundColor: '#fffef0', textAlign: 'center' }}>
               <div style={{ marginBottom: 6 }}><Icons.car style={{ width: 28, height: 28, stroke: 'var(--color-yellow)' }} /></div>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>{name}</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-yellow)', marginTop: 4 }}>$120</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-yellow)', marginTop: 4 }}>Bds$120</div>
             </div>
           ))}
         </div>
@@ -168,7 +170,7 @@ const STEPS = [
           </div>
         ))}
         <div style={{ padding: 12, backgroundColor: 'var(--color-yellow)', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 14, color: 'var(--color-black)' }}>
-          2 Days × $120 = <strong>Bds$240</strong>
+          2 Days × Bds$120 = <strong>Bds$240</strong>
         </div>
       </div>
     ),
@@ -296,6 +298,56 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => { api.getVehicles().then(setVehicles).catch(() => {}); }, []);
+  const [heroPickup, setHeroPickup] = useState('');
+  const [heroReturn, setHeroReturn] = useState('');
+  const [availChecking, setAvailChecking] = useState(false);
+  const [availMessage, setAvailMessage] = useState('');
+  const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean | null }[] | null>(null);
+
+  // Homepage availability: check our own Swift first; if it is booked
+  // for the chosen dates, suggest the other vehicles that are free.
+  const checkHeroAvailability = async () => {
+    setAvailResults(null);
+    if (!heroPickup || !heroReturn) {
+      setAvailMessage('Choose a pickup and return date first.');
+      return;
+    }
+    if (heroReturn <= heroPickup) {
+      setAvailMessage('Return date must be after pickup date.');
+      return;
+    }
+    setAvailChecking(true);
+    setAvailMessage('');
+    try {
+      const fleet = vehicles.length > 0 ? vehicles : await api.getVehicles();
+      if (vehicles.length === 0) setVehicles(fleet);
+      const ordered = [...fleet].sort((a, b) => (a.id === 'v1' ? -1 : b.id === 'v1' ? 1 : 0));
+      const results = await Promise.all(
+        ordered.map(async (vehicle) => {
+          try {
+            const result = await api.checkAvailability(heroPickup, heroReturn, vehicle.id);
+            return { vehicle, available: result.available };
+          } catch {
+            // A failed check is not a booking — never report it as booked.
+            return { vehicle, available: null };
+          }
+        }),
+      );
+      setAvailResults(results);
+    } catch {
+      setAvailMessage('Could not check availability just now — try again, or continue to booking and we will confirm there.');
+    } finally {
+      setAvailChecking(false);
+    }
+  };
+
+  const bookVehicle = (vehicleId: string) => {
+    const q = new URLSearchParams();
+    if (heroPickup) q.set('pickup', heroPickup);
+    if (heroReturn) q.set('return', heroReturn);
+    q.set('vehicle', vehicleId);
+    navigate(`/book?${q.toString()}`);
+  };
 
   // Render Google button in modal when it opens
   useEffect(() => {
@@ -332,8 +384,8 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
       {/* ═══ STICKY NAV HEADER ═══════════════════════════ */}
       <motion.nav initial={{ y: -80 }} animate={{ y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(255,204,0,0.15)' }}>
         <div style={{ maxWidth: 'var(--max-width-container)', margin: '0 auto', padding: '0 var(--space-6)', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <a href="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
-            <img src="/dons-rental-logo.png" alt="Don's Rental" style={{ height: 36, width: 'auto' }} />
+          <a href="/" aria-label="Don's Rental — home" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+            <Icons.bolt aria-hidden="true" style={{ width: 36, height: 36, stroke: 'var(--color-yellow)', fill: 'var(--color-yellow)' }} />
           </a>
           {/* Desktop nav */}
           <div className="nav-desktop" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
@@ -386,10 +438,6 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           {/* Underline */}
           <div style={{ height: 4, backgroundColor: 'var(--color-yellow)', margin: 'var(--space-6) auto', maxWidth: 200, transformOrigin: 'center' }} />
 
-          {/* Tagline */}
-          <h1 style={{ fontSize: 'clamp(1rem, 2.5vw, 1.5rem)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.7)', marginBottom: 'var(--space-2)' }}>
-            Barbados Car Rental
-          </h1>
           <p style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', marginBottom: 'var(--space-10)', fontFamily: 'var(--font-mono)' }}>
             Online Booking · Zero Phone Calls · Fast & Easy
           </p>
@@ -404,15 +452,57 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             </a>
           </div>
           <div className="hero-booking-search">
-            <img src={`${import.meta.env.BASE_URL}vehicle.webp`} alt="Suzuki Swift rental car" />
+            <img src="/vehicle.webp" alt="Suzuki Swift rental car" />
             <div>
               <strong>Suzuki Swift — Bds$120/day</strong>
               <span>Airport pickup · Pay at pick-up · Guest booking</span>
-              <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const pickup = String(f.get('pickup') || ''); const ret = String(f.get('return') || ''); const q = new URLSearchParams(); if (pickup) q.set('pickup', pickup); if (ret) q.set('return', ret); navigate(`/book${q.toString() ? `?${q.toString()}` : ''}`); }}>
-                <label>Pickup date<input type="date" name="pickup" /></label>
-                <label>Return date<input type="date" name="return" /></label>
-                <button type="submit">Check dates</button>
+              <form onSubmit={(e) => { e.preventDefault(); void checkHeroAvailability(); }}>
+                <label>Pickup date<input type="date" name="pickup" value={heroPickup} onChange={(e) => setHeroPickup(e.target.value)} /></label>
+                <label>Return date<input type="date" name="return" value={heroReturn} onChange={(e) => setHeroReturn(e.target.value)} /></label>
+                <button type="submit" disabled={availChecking}>{availChecking ? 'Checking…' : 'Check availability'}</button>
               </form>
+              {availMessage && <p className="hero-avail-message" role="status">{availMessage}</p>}
+              {availResults && (() => {
+                const own = availResults.find((r) => r.vehicle.id === 'v1');
+                const others = availResults.filter((r) => r.vehicle.id !== 'v1' && r.available === true);
+                if (!own || own.available === null) {
+                  return (
+                    <div className="hero-avail-result" role="status">
+                      <strong>Could not check availability just now.</strong>
+                      <span>Continue to booking and we will confirm your dates there.</span>
+                      <button type="button" onClick={() => bookVehicle('v1')}>Continue to booking</button>
+                    </div>
+                  );
+                }
+                if (own?.available) {
+                  return (
+                    <div className="hero-avail-result hero-avail-yes" role="status">
+                      <strong>Good news — the Suzuki Swift is available for those dates.</strong>
+                      <button type="button" onClick={() => bookVehicle('v1')}>Book the Swift</button>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="hero-avail-result hero-avail-no" role="status">
+                    <strong>The Suzuki Swift is booked for those dates.</strong>
+                    {others.length > 0 ? (
+                      <>
+                        <span>These cars on the site are available instead:</span>
+                        <ul>
+                          {others.map(({ vehicle }) => (
+                            <li key={vehicle.id}>
+                              <span>{vehicle.name} — Bds${vehicle.rate}/day</span>
+                              <button type="button" onClick={() => bookVehicle(vehicle.id)}>Book this car</button>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <span>No other cars are available for those dates either — try different dates.</span>
+                    )}
+                  </div>
+                );
+              })()}
               {!user && <a href="#signin" onClick={(e) => { e.preventDefault(); setShowProfileModal(true); }}>Optional sign-in to save details</a>}
             </div>
           </div>
@@ -487,7 +577,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--color-dark-gray)', paddingTop: 'var(--space-4)' }}>
                       <div>
-                        <span style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 800, color: 'var(--color-yellow)', fontFamily: 'var(--font-mono)' }}>${v.rate}</span>
+                        <span style={{ fontSize: 'var(--font-size-3xl)', fontWeight: 800, color: 'var(--color-yellow)', fontFamily: 'var(--font-mono)' }}>Bds${v.rate}</span>
                         <span style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginLeft: 'var(--space-2)' }}>/ day</span>
                       </div>
                       <a href="/book" onClick={handleBookNowClick} style={{ backgroundColor: 'var(--color-yellow)', color: 'var(--color-black)', border: 'none', padding: 'var(--space-3) var(--space-6)', fontSize: 'var(--font-size-sm)', fontWeight: 700, fontFamily: 'var(--font-sans)', textTransform: 'uppercase', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>

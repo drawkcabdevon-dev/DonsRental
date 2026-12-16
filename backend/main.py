@@ -1976,6 +1976,9 @@ class OwnerInquiryTogglesRequest(BaseModel):
     verified: Optional[bool] = None
     showOnSite: Optional[bool] = None
 
+class OwnerInquiryRateRequest(BaseModel):
+    dailyRate: float
+
 @app.get("/api/admin/owner-inquiries")
 async def admin_owner_inquiries(request: Request, key: str = ""):
     _require_admin(request, key)
@@ -2051,6 +2054,40 @@ async def admin_owner_inquiry_toggles(inquiry_id: str, req: OwnerInquiryTogglesR
     if req.verified is None and req.showOnSite is None:
         raise HTTPException(400, "Provide verified and/or showOnSite")
     return _apply_inquiry_toggles(inquiry_id, req.verified, req.showOnSite)
+
+def _col_letter(i: int) -> str:
+    s=''
+    i+=1
+    while i:
+        i,r=divmod(i-1,26); s=chr(65+r)+s
+    return s
+
+@app.post("/api/admin/owner-inquiries/{inquiry_id}/rate")
+async def admin_owner_inquiry_rate(inquiry_id: str, req: OwnerInquiryRateRequest, request: Request, key: str = ""):
+    """Admin adjusts daily rate: saves to OwnerInquiries, updates Vehicles if shown."""
+    _require_admin(request, key)
+    rate=req.dailyRate
+    if not (rate==rate and 0 < rate <= 10000):
+        raise HTTPException(400, "Daily rate must be more than Bds$0")
+    if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
+    svc=_get_sheets()
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:S').execute().get('values',[])
+    if len(rows)<2: raise HTTPException(404, "Inquiry not found")
+    headers=[h.strip() for h in rows[0]]
+    if 'dailyRate' not in headers: raise HTTPException(503, "dailyRate column missing")
+    col=_col_letter(headers.index('dailyRate'))
+    for idx,row in enumerate(rows[1:], start=2):
+        o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
+        if o.get('inquiryId')!=inquiry_id: continue
+        svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!{col}{idx}', valueInputOption='RAW', body={'values':[[rate]]}).execute()
+        o['dailyRate']=rate
+        flags=_inquiry_flags(o)
+        vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
+        shown=bool(flags['verified'] and flags['showOnSite'])
+        if shown:
+            _upsert_vehicle(svc, o, vehicle_id)
+        return {"success":True,"inquiryId":inquiry_id,"dailyRate":rate,"vehicleId":vehicle_id,"onSite":shown}
+    raise HTTPException(404, "Inquiry not found")
 
 @app.post("/api/admin/owner-inquiries/{inquiry_id}/status")
 async def admin_owner_inquiry_status(inquiry_id: str, req: OwnerInquiryStatusRequest, request: Request, key: str = ""):

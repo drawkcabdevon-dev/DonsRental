@@ -344,6 +344,14 @@ def get_vehicles() -> list:
     if vehicles:
         result = []
         for v in vehicles:
+            # Marked test vehicles are never offered to customers, even if
+            # a stale row sits in the Vehicles sheet. (Verified+shown gating
+            # for owner cars happens where rows are materialised and in the
+            # backend /api/vehicles read filter.)
+            if re.search(r'\btest\b', str(v.get('name') or ''), re.IGNORECASE):
+                continue
+            if str(v.get('istest') or v.get('testvehicle') or v.get('test') or '').strip().lower() in {'true', 'yes', '1', 'y'}:
+                continue
             result.append({
                 'id': v.get('id', ''),
                 'name': v.get('name', ''),

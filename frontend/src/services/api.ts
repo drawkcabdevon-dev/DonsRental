@@ -39,6 +39,17 @@ async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs
 }
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
+// Public fleet gate (hero suggestion, homepage fleet, /book list all read
+// getVehicles): only verified + shown vehicles, never marked test vehicles
+// (TEST naming convention, e.g. 'TEST PhotoUploadTest'). The backend
+// /api/vehicles filter is authoritative; this is defence in depth so a
+// stale or unfiltered response still cannot surface a test vehicle.
+const isPublicVehicle = (v: Vehicle): boolean =>
+  !/\btest\b/i.test(v.name || '') &&
+  v.isTest !== true &&
+  v.verified !== false &&
+  v.showOnSite !== false;
+
 export const api = {
   // Get available vehicles
   async getVehicles(): Promise<Vehicle[]> {
@@ -46,7 +57,7 @@ export const api = {
       const response = await fetch(`${API_BASE}/vehicles`);
       if (!response.ok) throw new Error('Failed to fetch vehicles');
       const data = await response.json();
-      return (data.vehicles || []).map((v: Vehicle) => ({
+      return (data.vehicles || []).filter(isPublicVehicle).map((v: Vehicle) => ({
         ...v,
         features: Array.isArray(v.features)
           ? v.features

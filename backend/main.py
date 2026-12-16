@@ -56,6 +56,10 @@ MAIL_FROM = os.environ.get("MAIL_FROM", "bookings@onlineverywhere.com")
 OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "devon@onlineverywhere.com")
 COMPANY_NAME = os.environ.get("COMPANY_NAME", "Don's Rental")
 COMPANY_PHONE = os.environ.get("COMPANY_PHONE", "+1 (246) 268-2842")
+# Hosted logo (frontend/public/dons-rental-logo.png, served by the site).
+# Hosted URL rather than inline/base64: renders in Gmail/Outlook, keeps
+# messages small; alt text carries the brand if images are blocked.
+LOGO_URL = os.environ.get("LOGO_URL", "https://rentals.onlineverywhere.com/dons-rental-logo.png")
 _SESSION_SECRET = os.environ.get("SESSION_SECRET")
 if not _SESSION_SECRET:
     # Stable fallback so sessions survive restarts / multiple Cloud Run instances.
@@ -533,6 +537,20 @@ def _calculate_days(pickup: str, return_date: str,
     return _rental_days(pickup, return_date, pickup_time, return_time) or 1
 
 
+def _email_logo_html(height: int = 48) -> str:
+    """Don's Rental logo for email headers (hosted PNG, alt-text fallback)."""
+    return (f'<img src="{_escape_html(LOGO_URL)}" alt="Don\'s Rental" '
+            f'height="{height}" style="display:block;height:{height}px;width:auto;border:0;" />')
+
+
+def _branded_email_html(body_html: str) -> str:
+    """Wrap a simple transactional email body with the branded logo header."""
+    return (f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1c1c1c'>"
+            f"<div style='background:#1c1c1c;padding:16px 20px;border-bottom:4px solid #ffcc00'>"
+            f"{_email_logo_html(44)}</div>"
+            f"<div style='padding:20px'>{body_html}</div></div>")
+
+
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
@@ -549,8 +567,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
   <tr><td style="background:#1a1a1a;padding:28px 40px 24px;border-bottom:4px solid #FFCC00;">
     <table width="100%" cellpadding="0" cellspacing="0"><tr>
       <td valign="middle">
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 48 46" style="vertical-align:middle;margin-right:10px;"><path fill="#FFCC00" d="M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z"/></svg>
-        <span style="font-size:28px;font-weight:800;color:#ffffff;text-transform:uppercase;letter-spacing:-0.5px;vertical-align:middle;">{ _escape_html(COMPANY_NAME) }</span>
+        {_email_logo_html(52)}
       </td>
       <td style="text-align:right;vertical-align:middle;">
         <span style="font-size:12px;color:#FFCC00;text-transform:uppercase;letter-spacing:2px;font-weight:600;">Car Rental</span>
@@ -727,7 +744,7 @@ License: {req.licenseNumber} (exp {req.licenseExpiry})
 
 View in sheet: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"""
 
-    return _send_gmail(OWNER_EMAIL, subject, text_body, text_body)
+    return _send_gmail(OWNER_EMAIL, subject, _branded_email_html(_escape_html(text_body).replace(chr(10), "<br>")), text_body)
 
 
 def _send_booking_emails(req: BookingRequest, ref: str, total_cost: float) -> None:
@@ -1876,7 +1893,7 @@ def _send_owner_inquiry_notification(req: OwnerInquiryRequest, ref: str) -> bool
     if SPREADSHEET_ID:
         lines += ["", f"View in sheet (OwnerInquiries tab): https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"]
     text = "\n".join(lines)
-    html = "<br>".join(html_escape(line) for line in lines)
+    html = _branded_email_html("<br>".join(html_escape(line) for line in lines))
     return _send_gmail(OWNER_EMAIL, subject, html, text)
 
 @app.post("/api/owner-inquiries")
@@ -2110,7 +2127,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
         if new_verified and not flags['verified'] and not email_flag and o.get('email'):
             subj=f"Your car is verified on Don's Rental ({inquiry_id})"
             body=f"Hi {o.get('ownerName','')},\n\nGood news — your {o.get('year','')} {o.get('make','')} {o.get('model','')} has been verified and accepted on Don's Rental. Devon will be in touch about next steps, availability and payouts.\n\nRef: {inquiry_id}\nDon's Rental"
-            email_sent=_send_gmail(o['email'], subj, body.replace(chr(10),"<br>"), body)
+            email_sent=_send_gmail(o['email'], subj, _branded_email_html(body.replace(chr(10),"<br>")), body)
             email_flag=email_flag or email_sent
         # Persist status (B) + flags (Q:S)
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='RAW', body={'values':[[status]]}).execute()
@@ -2943,7 +2960,8 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
     html = (
         f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1c1c1c'>"
         f"<div style='background:#1c1c1c;color:#ffcc00;padding:16px 20px'>"
-        f"<div style='font-size:12px;text-transform:uppercase;letter-spacing:.08em'>Don's Rental · New rental request</div>"
+        f"{_email_logo_html(44)}"
+        f"<div style='font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-top:10px'>New rental request</div>"
         f"<div style='font-size:22px;font-weight:800'>{html_escape(veh_name)}</div>"
         f"<div style='color:#fff;font-size:13px'>Request {ref} · dates held while you decide</div></div>"
         f"<table style='width:100%;border-collapse:collapse;border:2px solid #1c1c1c'>{card_rows}</table>"
@@ -2969,7 +2987,7 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
                 f"This is not confirmed yet — confirmation of booking will come within {window_h} hours. "
                 f"Your dates are held while the owner decides.\n\nDon's Rental")
         _send_gmail(req.customerEmail, f"Request received {ref} — confirmation within {window_h} hours",
-                    body.replace(chr(10), "<br>"), body)
+                    _branded_email_html(body.replace(chr(10), "<br>")), body)
 
 def _notify_renter_decision(b: dict, accepted: bool):
     email = b.get('customerEmail','')
@@ -2982,7 +3000,7 @@ def _notify_renter_decision(b: dict, accepted: bool):
         body = (f"Hi {b.get('customerName','')},\n\nSorry — the owner could not confirm request {ref}, "
                 f"so it has not been booked and the hold on your dates is released. "
                 f"Please choose another car or dates at {SITE_URL}/book\n\nDon's Rental")
-        _send_gmail(email, f"Request {ref} not confirmed", body.replace(chr(10), "<br>"), body)
+        _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
 
 def _decide_lead(lead: dict, action: str) -> dict:
     """Accept/decline/expire a pending lead. Caller checks authorisation."""
@@ -3057,7 +3075,7 @@ async def owner_request_link(req: OwnerLinkRequest):
         body = (f"Hi,\n\nSign in to your Don's Rental owner dashboard:\n{link}\n\n"
                 f"This link expires in 30 minutes and works once. "
                 f"If it expires or you lose it, request a new one at {SITE_URL}/owner\n\nDon's Rental")
-        _send_gmail(email, "Your Don's Rental owner sign-in link", body.replace(chr(10), "<br>"), body)
+        _send_gmail(email, "Your Don's Rental owner sign-in link", _branded_email_html(body.replace(chr(10), "<br>")), body)
     return {"success": True, "message": "If that email is registered, a sign-in link is on its way."}
 
 @app.post("/api/owner/auth/exchange")

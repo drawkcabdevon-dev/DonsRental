@@ -251,6 +251,8 @@ export function ListYourCar() {
       <section className="lyc-hero">
         <div className="lyc-hero-inner">
           <Reveal className="lyc-hero-copy">
+            <img className="lyc-hero-logo" src="/dons-rental-logo.png" alt="Don's Rental" />
+            <div className="lyc-hero-rule" aria-hidden="true" />
             <p className="lyc-kicker-chip">Barbados owner marketplace · 85% to you</p>
             <h1>
               Your car could be earning <span className="lyc-highlight">while it sits.</span>

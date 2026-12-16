@@ -952,3 +952,340 @@
     transform: none;
   }
 }
+
+/* ── Match the site feel (Devon, 2026-12-16) ─────────
+   The landing page is black with white/yellow type, a faint yellow
+   grid, charcoal cards and uppercase headings. This page follows it
+   instead of the light Stitch ground. */
+.lyc-page {
+  --lyc-panel: var(--color-charcoal);
+  --lyc-muted: rgba(255, 255, 255, 0.65);
+  --lyc-line: var(--color-dark-gray);
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.lyc-page :focus-visible {
+  outline-color: var(--color-yellow);
+}
+
+.lyc-eyebrow {
+  color: var(--color-yellow);
+}
+
+.lyc-section h2,
+.lyc-hero h1 {
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+
+.lyc-lede,
+.lyc-section-lede {
+  color: var(--lyc-muted);
+}
+
+/* Hero: centred, logo, yellow rule, faint grid — like the landing hero. */
+.lyc-hero {
+  position: relative;
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+  background-image:
+    linear-gradient(rgba(255, 204, 0, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 204, 0, 0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+.lyc-hero-inner {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-12);
+  max-width: 980px;
+}
+
+.lyc-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lyc-hero-logo {
+  max-width: clamp(240px, 42vw, 420px);
+  height: auto;
+  display: block;
+}
+
+.lyc-hero-rule {
+  height: 4px;
+  width: 200px;
+  background: var(--color-yellow);
+  margin: var(--space-6) auto;
+}
+
+.lyc-kicker-chip {
+  background: transparent;
+  color: var(--color-yellow);
+  border-color: rgba(255, 204, 0, 0.4);
+}
+
+.lyc-hero .lyc-lede {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.lyc-hero-actions {
+  justify-content: center;
+}
+
+.lyc-hero-note {
+  color: var(--lyc-muted);
+}
+
+.lyc-cta {
+  border: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+
+.lyc-cta:hover {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-cta:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.lyc-hero-photo {
+  background: var(--lyc-panel);
+  border-color: var(--lyc-line);
+  box-shadow: none;
+  width: min(880px, 100%);
+}
+
+.lyc-hero-photo img {
+  border-bottom: 4px solid var(--color-yellow);
+}
+
+.lyc-hero-photo figcaption {
+  color: var(--color-white);
+}
+
+.lyc-hero-caption {
+  color: var(--lyc-muted);
+  text-align: center;
+}
+
+/* Earnings strip on charcoal. */
+.lyc-earnings {
+  background: var(--lyc-panel);
+  border-bottom: 1px solid rgba(255, 204, 0, 0.15);
+}
+
+.lyc-earnings-line {
+  color: var(--color-white);
+  text-transform: uppercase;
+}
+
+.lyc-split-bar {
+  border-color: var(--color-yellow);
+}
+
+.lyc-split-owner {
+  border-right-color: var(--color-black);
+}
+
+.lyc-split-fee {
+  background: var(--color-black);
+}
+
+.lyc-earnings-note {
+  color: var(--lyc-muted);
+}
+
+/* Panels: charcoal cards, dark-gray borders, yellow accents. */
+.lyc-steps,
+.lyc-calculator,
+.lyc-dashboard,
+.lyc-form {
+  background: var(--lyc-panel);
+  border-color: var(--lyc-line);
+  box-shadow: none;
+  color: var(--color-white);
+}
+
+.lyc-steps > li + li {
+  border-left-color: var(--lyc-line);
+}
+
+.lyc-step-panel-alt {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lyc-step-number {
+  color: var(--color-yellow);
+}
+
+.lyc-step-panel p,
+.lyc-control-list p {
+  color: var(--lyc-muted);
+}
+
+.lyc-step-foot {
+  color: var(--color-yellow);
+}
+
+.lyc-control-list li {
+  border-top-color: var(--color-yellow);
+}
+
+.lyc-calc-callouts p,
+.lyc-calc-result {
+  border-color: var(--lyc-line);
+}
+
+.lyc-calc-callouts span,
+.lyc-calc-result dt {
+  color: var(--lyc-muted);
+}
+
+.lyc-calc-result dl > div,
+.lyc-dashboard-side dl > div {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-calc-monthly-label,
+.lyc-calc-monthly-note,
+.lyc-hint {
+  color: var(--lyc-muted);
+}
+
+.lyc-calc-controls input[type='range'] {
+  accent-color: var(--color-yellow);
+}
+
+.lyc-dashboard-head {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-dashboard-table th {
+  color: var(--lyc-muted);
+}
+
+.lyc-dashboard-table th,
+.lyc-dashboard-table td {
+  border-bottom-color: var(--lyc-line);
+}
+
+.lyc-dashboard-share {
+  background: rgba(255, 204, 0, 0.15);
+  color: var(--color-yellow);
+}
+
+.lyc-dashboard-side {
+  border-left-color: var(--lyc-line);
+}
+
+.lyc-dashboard-side dt {
+  color: var(--lyc-muted);
+}
+
+.lyc-dashboard-total strong {
+  color: var(--color-black);
+  border: none;
+}
+
+/* Form on charcoal, dark inputs like the booking search. */
+.lyc-form-intro {
+  color: var(--lyc-muted);
+}
+
+.lyc-field label {
+  color: var(--color-white);
+}
+
+.lyc-optional {
+  color: var(--lyc-muted);
+}
+
+.lyc-field input[type='text'],
+.lyc-field input[type='tel'],
+.lyc-field input[type='email'],
+.lyc-field input[type='number'],
+.lyc-field textarea {
+  background: var(--color-black);
+  color: var(--color-white);
+  border-color: var(--lyc-line);
+}
+
+.lyc-field input::placeholder,
+.lyc-field textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.lyc-field input:focus,
+.lyc-field textarea:focus {
+  border-color: var(--color-yellow);
+  box-shadow: 0 0 0 1px var(--color-yellow);
+}
+
+.lyc-photo-drop {
+  border-color: rgba(255, 204, 0, 0.4);
+}
+
+.lyc-photo-list li {
+  color: var(--lyc-muted);
+}
+
+.lyc-photo-list img {
+  border-color: var(--lyc-line);
+}
+
+.lyc-error {
+  color: #fca5a5;
+}
+
+.lyc-error-summary {
+  background: rgba(220, 38, 38, 0.12);
+  color: #fca5a5;
+}
+
+.lyc-submit {
+  border: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+
+.lyc-submit:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.lyc-submit:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.lyc-submit-note,
+.lyc-back {
+  color: var(--lyc-muted);
+}
+
+.lyc-handoff {
+  color: var(--color-black);
+  border: none;
+}
+
+.lyc-back a {
+  color: var(--color-yellow);
+}
+
+@media (max-width: 900px) {
+  .lyc-steps > li + li {
+    border-top-color: var(--lyc-line);
+  }
+
+  .lyc-dashboard-side {
+    border-top-color: var(--lyc-line);
+  }
+}

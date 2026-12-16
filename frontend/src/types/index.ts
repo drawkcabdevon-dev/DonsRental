@@ -14,9 +14,6 @@ export interface Vehicle {
   icon?: string;
   features: string[];
   requiresOwnerConfirmation?: boolean;
-  verified?: boolean;
-  showOnSite?: boolean;
-  isTest?: boolean;
 }
 
 export interface PricingPackage {

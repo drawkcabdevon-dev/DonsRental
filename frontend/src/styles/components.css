@@ -230,6 +230,7 @@ a:hover {
   border-radius: var(--radius-1);
   background-color: var(--color-surface);
   color: var(--color-text);
+  color-scheme: light only;
   transition: all var(--transition-normal);
 }
 
@@ -1650,9 +1651,11 @@ h2:focus-visible {
     overflow-x: hidden;
   }
 
-  /* Landing page fills the full screen — no white border */
+  /* Page background stays light (landing paints its own black);
+     a global black body left /book black-on-black in dark mode. */
   html, body {
-    background: var(--color-black);
+    background: var(--color-background);
+    color: var(--color-text);
     margin: 0;
     padding: 0;
   }
@@ -2208,7 +2211,7 @@ h2:focus-visible {
   position: absolute;
   top: 0;
   left: 0;
-  height: 0%;
+  height: 100%;
   width: 0%;
   background: var(--color-yellow);
   border-radius: 2px;
@@ -2315,67 +2318,25 @@ h2:focus-visible {
   to { transform: rotate(360deg); }
 }
 
-/* Mobile: vertical road */
+/* Mobile: same horizontal road, compact so the form starts sooner */
 @media (max-width: 768px) {
   .driving-stepper {
-    padding: 0 var(--space-6);
+    padding: var(--space-6) 0 var(--space-4);
+    margin-bottom: var(--space-4);
   }
-
-  .stepper-road {
-    top: 24px;
-    bottom: 24px;
-    left: 50%;
-    right: auto;
-    width: 3px;
-    height: calc(100% - 48px);
-    transform: translateX(-50%);
-  }
-
-  .stepper-road-dash {
-    background: repeating-linear-gradient(
-      180deg,
-      var(--color-charcoal) 0px,
-      var(--color-charcoal) 8px,
-      transparent 8px,
-      transparent 16px
-    );
-  }
-
-  .stepper-road-fill {
-    width: 100% !important;
-    height: 0%;
-    transition: height 0.5s var(--ease-standard);
-  }
-
-  .stepper-checkpoints {
-    flex-direction: column;
-    gap: var(--space-6);
-  }
-
-  .stepper-checkpoint {
-    flex-direction: row;
-    gap: var(--space-3);
-  }
-
-  .checkpoint-icon {
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-  }
-
+  .stepper-road { left: 16px; right: 16px; }
+  .stepper-checkpoints { flex-direction: row; gap: 0; }
+  .stepper-checkpoint { flex: 1 1 0; min-width: 0; flex-direction: column; gap: var(--space-1); }
+  .checkpoint-icon { width: 32px; height: 32px; flex-shrink: 0; }
   .checkpoint-label {
-    font-size: var(--font-size-sm);
+    font-size: 0.55rem;
+    letter-spacing: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-
-  .stepper-car {
-    top: 0;
-    left: 50% !important;
-    transform: translate(-50%, -50%) rotate(90deg);
-  }
-
-  .stepper-car.moving {
-    animation: none;
-  }
+  .stepper-car { top: 50%; transform: translate(-50%, -70%); }
+  .stepper-car svg { width: 24px; height: auto; }
 }
 
 /* ─────────────────────────────────────────────────
@@ -2942,7 +2903,10 @@ h2:focus-visible {
   min-height: 0;
   max-width: none;
   width: 100%;
-  padding: var(--space-8) 0;
+  padding: var(--space-8) var(--space-4);
+  background-color: var(--color-background);
+  color: var(--color-text);
+  color-scheme: light only;
 }
 
 @media (max-width: 768px) {

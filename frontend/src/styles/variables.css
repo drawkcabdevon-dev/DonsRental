@@ -100,17 +100,11 @@
   --footer-height: 60px;
 }
 
-/* Dark mode (future) */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-background: var(--color-black);
-    --color-surface: var(--color-charcoal);
-    --color-text: var(--color-white);
-  }
-}
-
-/* Light mode (default) */
+/* Light theme only, forced: the booking flow is designed light, and a
+   phone in dark mode must not flip text/background independently
+   (that left black text on a black page on /book). */
 :root {
+  color-scheme: light only;
   --color-background: var(--color-light-gray);
   --color-surface: var(--color-white);
   --color-text: var(--color-black);

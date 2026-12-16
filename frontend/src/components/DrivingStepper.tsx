@@ -12,6 +12,7 @@ interface DrivingStepperProps {
 const STEP_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   Vehicle: Car,
   Dates: Calendar,
+  Licence: CreditCard,
   License: CreditCard,
   'Your Info': User,
   Review: CheckCircle,
@@ -35,8 +36,6 @@ export function DrivingStepper({ steps, currentStep }: DrivingStepperProps) {
     };
   }, [currentStep]);
 
-  const isMobile = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
-
   useGSAP(() => {
     if (!containerRef.current || !carRef.current || !roadFillRef.current) return;
 
@@ -47,18 +46,10 @@ export function DrivingStepper({ steps, currentStep }: DrivingStepperProps) {
     // Kill any in-flight tweens to prevent conflicts
     gsap.killTweensOf([carRef.current, roadFillRef.current]);
 
-    const mobile = isMobile();
-
-    // Animate road fill (width on desktop, height on mobile)
-    const roadProps: gsap.TweenVars = mobile
-      ? { height: `${fillPercent}%`, duration: 0.5, ease: 'power2.inOut' }
-      : { width: `${fillPercent}%`, duration: 0.5, ease: 'power2.inOut' };
-    gsap.to(roadFillRef.current, roadProps);
-
-    // Animate car position (left on desktop, top on mobile)
-    const carProps: gsap.TweenVars = mobile
-      ? { top: `${fillPercent}%`, duration: 0.5, ease: 'power2.inOut' }
-      : { left: `${fillPercent}%`, duration: 0.5, ease: 'power2.inOut' };
+    // Horizontal at every width (Devon, 2026-12-16): the old vertical
+    // mobile road ate most of the phone screen before the form started.
+    gsap.to(roadFillRef.current, { width: `${fillPercent}%`, height: '100%', duration: 0.5, ease: 'power2.inOut' });
+    const carProps: gsap.TweenVars = { left: `${fillPercent}%`, duration: 0.5, ease: 'power2.inOut' };
     gsap.to(carRef.current, {
       ...carProps,
       onStart: () => {

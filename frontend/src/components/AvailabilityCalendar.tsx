@@ -372,7 +372,7 @@ export function AvailabilityCalendar({
           {effStart && (
             <span className="calendar-selection-hint">
               {effStart && effEnd ? (
-                <>Selected: {effStart} → {effEnd}</>
+                <>{`Selected: ${new Date(`${effStart}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} → ${new Date(`${effEnd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}</>
               ) : (
                 <>Pick return date — tap same date for 1 day, or drag</>
               )}
@@ -425,7 +425,7 @@ export function AvailabilityCalendar({
               onPointerEnter={() => handleDayPointerEnter(day)}
               onClick={() => handleClick(day)}
               disabled={!canSelect(day)}
-              aria-label={`${day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} — ${day.isAvailable ? 'Available' : day.isPast ? 'Past' : 'Booked'}`}
+              aria-label={`${day.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} — ${!day.isCurrentMonth ? 'Outside this month' : day.isAvailable ? 'Available' : day.isPast ? 'Past' : 'Booked'}`}
               aria-selected={toDateStr(day.date) === selectedPickup || toDateStr(day.date) === selectedReturn}
             >
               <span className="calendar-day-number">{day.day}</span>

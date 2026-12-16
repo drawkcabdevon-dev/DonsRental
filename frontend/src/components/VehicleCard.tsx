@@ -120,7 +120,7 @@ interface PricingBreakdownProps {
 export const PRICING_PACKAGES: PricingPackage[] = [
   { id: '2day', label: 'Weekend Getaway', days: 2, totalCost: 240, dailyRate: 120, description: '2 days — perfect for a weekend trip around Barbados' },
   { id: '5day', label: 'Island Explorer', days: 5, totalCost: 460, dailyRate: 92, description: '5 days — explore the whole island at your own pace' },
-  { id: '7day', label: 'Weekly Special', days: 7, totalCost: 650, dailyRate: 93, description: '7 days — best value for a full week in paradise' },
+  { id: '7day', label: 'Weekly Special', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days — a full week in paradise (Bds$92.86/day)' },
 ];
 
 interface PricingPackagesProps {

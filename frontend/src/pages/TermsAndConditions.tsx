@@ -55,14 +55,14 @@ const TermsAndConditions = () => {
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>6. Traffic Violations & Fines</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
-          The Renter is solely responsible for all traffic violations, parking tickets, and fines incurred during the rental period. These will be charged to the Renter's credit card on file, plus an administrative fee. Don's Rental reserves the right to forward unpaid violations to collections.
+          The Renter is solely responsible for all traffic violations, parking tickets, and fines incurred during the rental period. These are payable by the Renter, plus an administrative fee. No card is kept on file from online booking; payment details are handled at pick-up. Don's Rental reserves the right to forward unpaid violations to collections.
         </p>
       </section>
 
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>7. Age Requirements</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
-          The Renter must be at least 21 years of age and hold a valid driver's license for a minimum of one year. Drivers under 25 may be subject to a young driver surcharge.
+          The Renter must be at least 21 years of age and hold a valid driver's licence for a minimum of one year. Drivers under 25 may be subject to a young driver surcharge.
         </p>
       </section>
 

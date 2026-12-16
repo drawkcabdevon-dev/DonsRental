@@ -269,7 +269,9 @@ class BookingRequest(BaseModel):
     pickupTime: str = ""
     returnDate: str = ""
     returnTime: str = ""
+    pickupLocation: str = ""
     dropoffLocation: str = ""
+    vehicleName: str = ""
     licenseNumber: str = ""
     licenseExpiry: str = ""
     licenseIssuer: str = ""
@@ -391,8 +393,9 @@ def _add_to_calendar(req: BookingRequest, ref: str):
                 f'Customer: {req.customerName}\n'
                 f'Email: {req.customerEmail}\n'
                 f'Phone: {req.customerPhone}\n'
-                f'Vehicle: {req.vehicleId}\n'
-                f'License: {req.licenseNumber}\n'
+                f'Vehicle: {_vehicle_display_name(req)} ({req.vehicleId})\n'
+                f'Pick-up: {req.pickupLocation or "not stated"} | Drop-off: {req.dropoffLocation or req.pickupLocation or "not stated"}\n'
+                f'Licence: {req.licenseNumber}\n'
                 f'Days: {req.totalDays} | Total: Bds${req.totalCost}'
             ),
             'visibility': 'private',
@@ -551,6 +554,16 @@ def _branded_email_html(body_html: str) -> str:
             f"<div style='padding:20px'>{body_html}</div></div>")
 
 
+
+def _vehicle_display_name(req: "BookingRequest") -> str:
+    """Customer-facing vehicle name — never the internal id (v1 / own-*)."""
+    name = (getattr(req, "vehicleName", "") or "").strip()
+    if name and name != req.vehicleId:
+        return name
+    if (req.vehicleId or "v1") == "v1":
+        return "Suzuki Swift"
+    return "Rental Car"
+
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
@@ -598,7 +611,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr><td style="padding:16px 20px;border-bottom:1px solid #f5f5f0;">
             <div style="font-size:11px;color:#5c5c5c;text-transform:uppercase;letter-spacing:1px;font-weight:600;">Vehicle</div>
-            <div style="font-size:15px;color:#1a1a1a;font-weight:700;margin-top:4px;">{_escape_html(req.vehicleId or 'Standard Rental Car')}</div>
+            <div style="font-size:15px;color:#1a1a1a;font-weight:700;margin-top:4px;">{_escape_html(_vehicle_display_name(req))}</div>
           </td></tr>
           <tr><td style="padding:16px 20px;border-bottom:1px solid #f5f5f0;">
             <table width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -627,7 +640,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
   <tr><td style="padding:0 40px 16px;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #2d2d2d;">
       <tr><td style="background:#f5f5f0;padding:10px 20px;border-bottom:2px solid #2d2d2d;">
-        <span style="font-size:12px;color:#5c5c5c;font-weight:700;text-transform:uppercase;letter-spacing:1px;">License on File</span>
+        <span style="font-size:12px;color:#5c5c5c;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Licence on File</span>
       </td></tr>
       <tr><td style="padding:16px 20px;">
         <span style="font-size:14px;color:#1a1a1a;font-weight:600;">{_escape_html(req.licenseNumber)}</span>
@@ -653,7 +666,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
           </tr>
           <tr>
             <td style="padding:6px 0;font-size:13px;color:#5c5c5c;">Vehicle</td>
-            <td style="padding:6px 0;font-size:13px;color:#1a1a1a;font-weight:600;text-align:right;">{_escape_html(req.vehicleId or 'Standard Rental Car')}</td>
+            <td style="padding:6px 0;font-size:13px;color:#1a1a1a;font-weight:600;text-align:right;">{_escape_html(_vehicle_display_name(req))}</td>
           </tr>
           <tr>
             <td style="padding:6px 0;font-size:13px;color:#5c5c5c;">Duration</td>
@@ -709,15 +722,15 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
 
 Reference: {ref}
 Customer: {req.customerName}
-Vehicle: {req.vehicleId or 'Standard Rental Car'}
-Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'}
-Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'}
+Vehicle: {_vehicle_display_name(req)}
+Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'} — {req.pickupLocation or 'to be confirmed'}
+Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'} — {req.dropoffLocation or req.pickupLocation or 'to be confirmed'}
 Duration: {days} day(s)
 Total Due: Bds${total_cost:.2f}
 
 Payment: Pay when you pick up the vehicle. We accept cash and card.
 
-License: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer}
+Licence: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer}
 
 {COMPANY_NAME} \u2022 {COMPANY_PHONE} \u2022 {MAIL_FROM}"""
 
@@ -727,7 +740,7 @@ License: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer
 def _send_owner_notification(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send new booking notification email to owner."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
-    subject = f"New Booking: {req.customerName} — {req.vehicleId or 'Standard Rental Car'} ({ref})"
+    subject = f"New Booking: {req.customerName} — {_vehicle_display_name(req)} ({ref})"
 
     text_body = f"""New booking received!
 
@@ -735,12 +748,12 @@ Reference: {ref}
 Customer: {req.customerName}
 Email: {req.customerEmail}
 Phone: {req.customerPhone}
-Vehicle: {req.vehicleId or 'Standard Rental Car'}
-Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'}
-Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'}
+Vehicle: {_vehicle_display_name(req)}
+Pick-up: {_format_date_display(req.pickupDate)} at {req.pickupTime or '09:00'} — {req.pickupLocation or 'not stated'}
+Return: {_format_date_display(req.returnDate)} at {req.returnTime or '17:00'} — {req.dropoffLocation or req.pickupLocation or 'not stated'}
 Duration: {days} day(s)
 Total: Bds${total_cost:.2f}
-License: {req.licenseNumber} (exp {req.licenseExpiry})
+Licence: {req.licenseNumber} (exp {req.licenseExpiry})
 
 View in sheet: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"""
 
@@ -1437,6 +1450,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
             req.licensePhotoUrl or '',  # licensePhotoUrl
             req.dateOfBirth or '',  # dateOfBirth
             req.dropoffLocation or '',  # dropoffLocation
+            req.pickupLocation or '',  # pickupLocation
         ]]
 
         # Ensure the Bookings sheet exists and has the correct headers
@@ -1460,7 +1474,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     'custName','custEmail','custPhone','custAddress',
                     'licenseNum','licenseExpiry','licenseIssuer','licenseClass',
                     'paymentMethod','totalAmount','totalDays','invoiceSentAt','notes',
-                    'licensePhotoUrl','dateOfBirth','dropoffLocation',
+                    'licensePhotoUrl','dateOfBirth','dropoffLocation','pickupLocation',
                 ]]
                 svc.spreadsheets().values().update(
                     spreadsheetId=SPREADSHEET_ID,
@@ -1474,7 +1488,7 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
                     spreadsheetId=SPREADSHEET_ID, range='Bookings!A1:1',
                 ).execute()
                 existing_headers = result.get('values', [[]])[0] if result.get('values') else []
-                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation'):
+                for _h in ('licensePhotoUrl', 'dateOfBirth', 'dropoffLocation', 'pickupLocation'):
                   if _h not in existing_headers:
                     next_col_index = len(existing_headers)
                     col_letter = chr(ord('A') + next_col_index) if next_col_index < 26 else f"A{chr(ord('A') + next_col_index - 26)}"
@@ -1489,15 +1503,15 @@ def _append_to_sheet(req: BookingRequest, ref: str, total_cost: float = 0, statu
 
         svc.spreadsheets().values().append(
             spreadsheetId=SPREADSHEET_ID,
-            range='Bookings!A:X',
-            valueInputOption='USER_ENTERED',
+            range='Bookings!A:Z',
+            valueInputOption='RAW',
             body={'values': row},
         ).execute()
         logger.info("Booking %s written to Google Sheet", ref)
         return True
     except HttpError as e:
         logger.error(
-            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:X): %s %s",
+            "Failed to write booking %s to Google Sheet (spreadsheet=%s, range=Bookings!A:Z): %s %s",
             ref, SPREADSHEET_ID, e.resp.status, e.reason,
         )
         return False

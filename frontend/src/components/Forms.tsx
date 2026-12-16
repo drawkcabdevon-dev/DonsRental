@@ -26,7 +26,7 @@ export function PersonalInfoForm({ data, onChange, errors = {} }: PersonalInfoFo
       <Input
         label="Email Address *"
         variant="email"
-        placeholder="bookings@onlineverywhere.com"
+        placeholder="e.g., you@example.com"
         value={data.email}
         onChange={(e) => onChange('email', e.target.value)}
         error={errors.email}
@@ -35,7 +35,7 @@ export function PersonalInfoForm({ data, onChange, errors = {} }: PersonalInfoFo
       <Input
         label="Phone Number *"
         variant="tel"
-        placeholder="+1 (246) 268-2842"
+        placeholder="e.g., +1 (246) 555-0123"
         value={data.phone}
         onChange={(e) => onChange('phone', e.target.value)}
         error={errors.phone}
@@ -79,7 +79,7 @@ export function LicenseVerificationForm({
       <div className="border-4 border-dashed border-bau-black rounded-lg p-2xl text-center">
         <p className="text-lg font-bold text-uppercase mb-lg"><Camera size={20} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} /> Licence Photo</p>
         <p className="text-sm text-bau-gray mb-lg">
-          Upload or take a photo of your driver's licence. We save the photo, then try to read the details from it.
+          Upload or take a photo of the front of your driver's licence (JPG or PNG). We save the photo securely with your booking, then try to read the details from it. No photo handy? Enter the details manually below — a photo is still required before you can confirm.
         </p>
         
         <div className="flex gap-md flex-wrap justify-center">
@@ -89,7 +89,7 @@ export function LicenseVerificationForm({
               const input = document.createElement('input');
               input.type = 'file';
               input.accept = 'image/*';
-              input.setAttribute('aria-label', 'Upload a photo of your driver\'s license');
+              input.setAttribute('aria-label', 'Upload a photo of your driver\'s licence');
               input.onchange = (e) => {
                 const file = (e.target as HTMLInputElement).files?.[0];
                 if (!file || !onPhotoCapture) return;
@@ -259,8 +259,7 @@ export function LicenseVerificationForm({
         value={data.licenseNumber}
         onChange={(e) => onChange('licenseNumber', e.target.value)}
         error={errors.licenseNumber}
-        disabled={!data.photoUrl}
-      />
+              />
 
       <Input
         label="Licence Expiry *"
@@ -268,8 +267,7 @@ export function LicenseVerificationForm({
         value={data.licenseExpiry}
         onChange={(e) => onChange('licenseExpiry', e.target.value)}
         error={errors.licenseExpiry}
-        disabled={!data.photoUrl}
-      />
+              />
 
       <Input
         label="Issuing Authority *"
@@ -277,24 +275,21 @@ export function LicenseVerificationForm({
         value={data.licenseIssuer}
         onChange={(e) => onChange('licenseIssuer', e.target.value)}
         error={errors.licenseIssuer}
-        disabled={!data.photoUrl}
-      />
+              />
 
       <Input
-        label="Date of Birth"
+        label="Date of Birth *"
         variant="date"
         value={data.dateOfBirth || ''}
         onChange={(e) => onChange('dateOfBirth', e.target.value)}
-        disabled={!data.photoUrl}
-      />
+              />
 
       <Input
         label="Licence Class"
         placeholder="e.g., B"
         value={data.licenseClass}
         onChange={(e) => onChange('licenseClass', e.target.value)}
-        disabled={!data.photoUrl}
-      />
+              />
     </div>
   );
 }

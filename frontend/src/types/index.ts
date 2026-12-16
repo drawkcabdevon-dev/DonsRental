@@ -37,7 +37,9 @@ export interface BookingData {
   pickupTime?: string;
   returnDate?: string;
   returnTime?: string;
+  pickupLocation?: string;
   dropoffLocation?: string;
+  vehicleName?: string;
   
   // Step 3: Personal Info
   customerName?: string;

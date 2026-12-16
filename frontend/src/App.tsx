@@ -92,7 +92,8 @@ function App() {
     step: 1,
     pickupTime: '09:00',
     returnTime: '17:00',
-    dropoffLocation: 'Airport',
+    pickupLocation: '',
+    dropoffLocation: '',
     totalDays: 1,
     totalCost: 0,
   });
@@ -336,19 +337,7 @@ function App() {
     loadVehicles();
   }, []);
 
-  useEffect(() => {
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dayAfter = new Date(tomorrow);
-    dayAfter.setDate(dayAfter.getDate() + 1);
-
-    setBooking((prev) => ({
-      ...prev,
-      pickupDate: tomorrow.toISOString().split('T')[0],
-      returnDate: dayAfter.toISOString().split('T')[0],
-    }));
-  }, []);
+  // No pre-selected dates: the customer chooses pickup/return explicitly.
 
   useEffect(() => {
     if (stepHeadingRef.current) {
@@ -456,6 +445,10 @@ function App() {
         setError('Selected dates are not available — please choose different dates');
         return;
       }
+      if (!booking.pickupLocation || !booking.pickupLocation.trim()) {
+        setError('Please tell us where you will pick up the car');
+        return;
+      }
     }
     if (step === 5 && !termsAccepted) {
       setError('Please accept the Terms & Conditions to continue');
@@ -463,20 +456,32 @@ function App() {
     }
     if (step === 3) {
       if (!capturedImageData && !booking.licensePhotoUrl) {
-        setError('Please upload a photo of your driver\'s license to continue');
+        setError('Please upload a photo of your driver\'s licence to continue — you can enter the details manually first');
         return;
       }
       if (!booking.licenseNumber || !booking.licenseNumber.trim()) {
-        setError('Please confirm your license number');
+        setError('Please confirm your licence number');
         return;
       }
       if (!booking.licenseExpiry || !booking.licenseExpiry.trim()) {
-        setError('Please confirm your license expiry date');
+        setError('Please confirm your licence expiry date');
         return;
       }
       const expiry = new Date(booking.licenseExpiry);
-      if (expiry < new Date()) {
-        setError('Your license appears to be expired');
+      const returnDay = booking.returnDate ? new Date(booking.returnDate) : new Date();
+      if (Number.isNaN(expiry.getTime()) || expiry < returnDay) {
+        setError('Your licence must be valid through your return date');
+        return;
+      }
+      if (!booking.dateOfBirth) {
+        setError('Please enter your date of birth — drivers must be 21 or over');
+        return;
+      }
+      const dob = new Date(booking.dateOfBirth);
+      const pickupDay = booking.pickupDate ? new Date(booking.pickupDate) : new Date();
+      const age = pickupDay.getFullYear() - dob.getFullYear() - ((pickupDay.getMonth() < dob.getMonth() || (pickupDay.getMonth() === dob.getMonth() && pickupDay.getDate() < dob.getDate())) ? 1 : 0);
+      if (Number.isNaN(dob.getTime()) || age < 21) {
+        setError('Drivers must be at least 21 years old');
         return;
       }
     }
@@ -489,8 +494,9 @@ function App() {
         setError('Please enter a valid email address');
         return;
       }
-      if (!booking.customerPhone || !booking.customerPhone.trim()) {
-        setError('Please enter your phone number');
+      const phoneDigits = (booking.customerPhone || '').replace(/\D/g, '');
+      if (phoneDigits.length < 7 || /^0+$/.test(phoneDigits)) {
+        setError('Please enter a valid phone number');
         return;
       }
     }
@@ -512,12 +518,12 @@ function App() {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       if (!licenseNumber || !expiryDate || Number.isNaN(expiryDate.getTime())) {
-        setError('A valid driver\'s license is required to confirm your booking');
+        setError('A valid driver\'s licence is required to confirm your booking');
         return;
       }
       expiryDate.setHours(23, 59, 59, 999);
       if (expiryDate < today) {
-        setError('Your license appears to be expired');
+        setError('Your licence appears to be expired');
         return;
       }
 
@@ -544,17 +550,19 @@ function App() {
           setBooking((prev) => ({ ...prev, licensePhotoUrl }));
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Photo upload failed';
-          setError(`Your license photo could not be uploaded (${msg}). Your booking was not confirmed — please try again.`);
+          setError(`Your licence photo could not be uploaded (${msg}). Your booking was not confirmed — please try again.`);
           return;
         }
       }
       if (!licensePhotoUrl) {
-        setError('A photo of your driver\'s license is required to confirm your booking');
+        setError('A photo of your driver\'s licence is required to confirm your booking');
         return;
       }
 
       const bookingData = {
         ...booking,
+        vehicleName: selectedVehicle?.name || booking.vehicleName || '',
+        dropoffLocation: (booking.dropoffLocation || '').trim() || booking.pickupLocation || '',
         licenseNumber,
         licenseExpiry,
         licensePhotoUrl,
@@ -648,7 +656,7 @@ function App() {
       <header className="site-header">
         <div className="site-header-inner">
             <h1 className="site-header-title">
-              <Zap className="site-header-logo" aria-hidden="true" /> Don's Car Rental
+              <Zap className="site-header-logo" aria-hidden="true" /> Don's Rental
             </h1>
           {user && (
             <div className="site-header-user">
@@ -691,7 +699,7 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={['Vehicle', 'Dates', 'License', 'Your Info', 'Review', 'Confirmed']}
+            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
             currentStep={bookingRef ? 6 : step}
           />
         </div>
@@ -710,7 +718,7 @@ function App() {
           <div className="chat-banner" style={{ 
             background: 'linear-gradient(135deg, var(--color-yellow) 0%, var(--color-yellow-dark) 100%)', 
             backgroundColor: 'var(--color-yellow)', 
-            color: 'white', 
+            color: 'var(--color-black)', 
             padding: 'var(--space-6)', 
             borderRadius: 'var(--radius-3)', 
             marginBottom: 'var(--space-8)',
@@ -728,7 +736,7 @@ function App() {
                 Talk to our AI booking assistant to book your rental naturally. Ask questions, get recommendations, and complete your booking through conversation.
               </p>
             </div>
-            <Button variant="outline" onClick={() => window.dispatchEvent(new CustomEvent('donrental-open-chat'))} style={{ background: 'transparent', borderColor: 'white', color: 'white' }}>
+            <Button variant="outline" onClick={() => window.dispatchEvent(new CustomEvent('donrental-open-chat'))} style={{ background: 'transparent', borderColor: 'var(--color-black)', color: 'var(--color-black)' }}>
               Open Chat Assistant
             </Button>
           </div>
@@ -762,7 +770,7 @@ function App() {
                       </h3>
                       <p className="step-column-desc">
                         Select a vehicle, then tap your pickup date and return date.
-                        Tap the same date twice for a one-day rental.
+                        Tap the same date twice for a one-day rental, then press Next.
                       </p>
                       <AvailabilityCalendar
                         onDateSelect={(date) => {
@@ -773,7 +781,6 @@ function App() {
                           setError('');
                           handleBookingChange('pickupDate', date);
                           handleBookingChange('returnDate', date);
-                          setStep(2);
                         }}
                         onRangeSelect={(start, end) => {
                           if (!booking.vehicleId) {
@@ -783,7 +790,6 @@ function App() {
                           setError('');
                           handleBookingChange('pickupDate', start);
                           handleBookingChange('returnDate', end);
-                          setStep(2);
                         }}
                         selectedPickup={booking.pickupDate}
                         selectedReturn={booking.returnDate}
@@ -863,8 +869,14 @@ function App() {
                   </div>
                   
                   <Input
+                    label="Pick-up Location *"
+                    placeholder="e.g., Airport, Bridgetown, your hotel"
+                    value={booking.pickupLocation}
+                    onChange={(e) => handleBookingChange('pickupLocation', e.target.value)}
+                  />
+                  <Input
                     label="Drop-off Location"
-                    placeholder="Airport, Downtown, etc."
+                    placeholder="Leave blank if same as pick-up"
                     value={booking.dropoffLocation}
                     onChange={(e) => handleBookingChange('dropoffLocation', e.target.value)}
                   />
@@ -1027,6 +1039,7 @@ function App() {
               }}
               vehicle={selectedVehicle}
               capturedPhotoPreview={capturedPhotoPreview}
+              onEdit={(s) => setStep(s as BookingStep)}
             />
 
             {/* T&C Acceptance */}
@@ -1060,6 +1073,8 @@ function App() {
               headingRef={stepHeadingRef}
               pendingOwner={pendingOwner}
               responseWindowHours={responseWindowHours}
+              booking={{ ...booking, totalDays: calculateTotalDays(), totalCost: calculateTotalCost() }}
+              vehicle={selectedVehicle}
             />
 
             {/* Profile Creation Prompt */}

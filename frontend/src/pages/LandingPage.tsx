@@ -306,11 +306,9 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
 
   const handleBookNowClick = (event?: MouseEvent<HTMLAnchorElement>) => {
     event?.preventDefault();
-    if (user) {
-      onBookNow();
-    } else {
-      setShowProfileModal(true);
-    }
+    // Guest booking is the primary path — sign-in is optional and
+    // offered after booking, never a gate before it.
+    onBookNow();
   };
 
   // Close modal on Escape
@@ -585,7 +583,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <a href="mailto:bookings@onlineverywhere.com" style={{ color: 'rgba(255,255,255,0.65)', textDecoration: 'none' }}>Contact</a>
           </div>
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 'var(--space-6)', width: '100%', textAlign: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.5)' }}>© {new Date().getFullYear()} Don's Car Rental. All rights reserved.</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.5)' }}>© {new Date().getFullYear()} Don's Rental. All rights reserved.</div>
           </div>
         </div>
       </footer>
@@ -617,7 +615,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               <ul className="profile-modal-benefits">
                 <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> Your details auto-fill next time</li>
                 <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> View all your bookings in one place</li>
-                <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> License details saved securely</li>
+                <li><Icons.check style={{ width: 16, height: 16, stroke: 'var(--color-yellow)', strokeWidth: 3 }} /> Licence details saved securely</li>
               </ul>
               <div className="profile-modal-actions">
                 <div id="landing-google-signin" style={{ width: '100%' }}></div>

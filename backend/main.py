@@ -1178,7 +1178,7 @@ def _clean_agent_text(text: str) -> str:
     # Agent Engine content still says "Standard Rental Car" and invents
     # weekend/weekly specials; fleet truth is one Suzuki Swift, Bds$120.
     text = re.sub(r"Standard Rental Car", "Suzuki Swift", text, flags=re.I)
-    text = re.sub(r"[^.!?]*\b(weekend|weekly) specials?\b[^.!?]*[.!?]", " ", text, flags=re.I)
+    text = re.sub(r"[^.!?]*\b(weekend|weekly|specials?|packages?)\b[^.!?]*[.!?]", " ", text, flags=re.I)
     return re.sub(r"\s{2,}", " ", text).strip()
 
 
@@ -1198,13 +1198,37 @@ async def _deterministic_chat_reply(message: str):
                                      returnDate=ret.isoformat(), vehicleId="v1"))
         span = f"{pickup:%d %b %Y} to {ret:%d %b %Y}"
         if result.get("available"):
+            times = re.findall(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", low)
+            if len(times) >= 2:
+                def _t(t):
+                    h = int(t[0]) % 12 + (12 if t[2] == "pm" else 0)
+                    return f"{h:02d}:{t[1] or '00'}"
+                pt, rt = _t(times[0]), _t(times[1])
+                days = _calculate_days(pickup.isoformat(), ret.isoformat(), pt, rt)
+                hours = (datetime.fromisoformat(f"{ret}T{rt}") -
+                         datetime.fromisoformat(f"{pickup}T{pt}")).total_seconds() / 3600
+                return (f"Yes — our Suzuki Swift is available {pickup:%d %b %Y} {pt} "
+                        f"to {ret:%d %b %Y} {rt}. That's {hours:g} hours, counted in "
+                        f"24-hour periods = {days} day{'s' if days != 1 else ''} × "
+                        f"Bds$120 = Bds${days * 120} total. Tap Book to reserve it.")
             return (f"Yes — our Suzuki Swift is available {span} at "
-                    f"Bds$120/day. One-day rentals are fine; the total "
-                    f"depends on your pick-up and return times. Tap Book "
-                    f"to reserve it, or tell me your pick-up time and "
-                    f"location and I'll help you continue.")
+                    f"Bds$120/day. One-day rentals are fine; I can only quote "
+                    f"the days and total once I have your exact pick-up and "
+                    f"return times, because rental days count in 24-hour "
+                    f"periods. What times were you thinking?")
         return (f"Sorry — our Suzuki Swift is already booked for part of {span}. "
                 f"Try different dates and I'll check again straight away.")
+    if re.search(r"\binsurance\b", low):
+        return ("Yes — basic insurance is included in the Bds$120/day rate for "
+                "our Suzuki Swift. An excess may apply if there is damage or theft.")
+    if re.search(r"\b(weekend|weekly|specials?|packages?|discounts?)\b", low):
+        return ("We quote our Suzuki Swift at the standard Bds$120/day, counted in "
+                "24-hour periods from your exact pick-up time to your exact return "
+                "time. Tell me those dates and times and I'll show the calculation.")
+    if re.search(r"\b(tell me about|about the car|what car|which car)\b", low):
+        return ("Our car is a Suzuki Swift — automatic, air-conditioned, seats five — "
+                "at Bds$120/day. Tell me your pick-up and return dates and times "
+                "and I'll check availability and show the total calculation.")
     if re.search(r"\b(cars?|vehicles?|fleet|daily rate|rate|price|cost per day)\b", low) \
             and not re.search(r"my name|licen[cs]e|phone|email", low):
         return ("We have one car: a Suzuki Swift at Bds$120/day. "

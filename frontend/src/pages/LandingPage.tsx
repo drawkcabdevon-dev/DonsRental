@@ -162,7 +162,7 @@ const STEPS = [
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {[
           { label: 'Pick-up', value: 'Aug 26, 2026 — 9:00 AM', icon: Icons.bolt },
-          { label: 'Return', value: 'Aug 28, 2026 — 5:00 PM', icon: Icons.bolt },
+          { label: 'Return', value: 'Aug 28, 2026 — 9:00 AM', icon: Icons.bolt },
         ].map((f) => (
           <div key={f.label} style={{ padding: '12px 14px', border: '2px solid #e5e5e5', borderRadius: 10, backgroundColor: '#fafafa' }}>
             <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', marginBottom: 4, letterSpacing: '0.05em' }}>{f.label}</div>
@@ -170,7 +170,7 @@ const STEPS = [
           </div>
         ))}
         <div style={{ padding: 12, backgroundColor: 'var(--color-yellow)', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 14, color: 'var(--color-black)' }}>
-          2 Days × Bds$120 = <strong>Bds$240</strong>
+          48 hours ÷ 24 = 2 Days × Bds$120 = <strong>Bds$240</strong>
         </div>
       </div>
     ),

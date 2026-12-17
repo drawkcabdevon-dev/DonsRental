@@ -398,6 +398,15 @@ export function ChatWidget() {
         setDraft(EMPTY_DRAFT); setStage('idle');
         reply(INITIAL_GREETING, INITIAL_SUGGESTIONS); return;
       }
+      if (stage === 'idle' && /insurance/i.test(msg)) {
+        reply('Yes — basic insurance is included in the Bds$120/day rate for our Suzuki Swift. An excess may apply if there is damage or theft.', INITIAL_SUGGESTIONS); return;
+      }
+      if (stage === 'idle' && /weekend|weekly|special|package|discount/i.test(msg)) {
+        reply('We quote our Suzuki Swift at the standard Bds$120/day, counted in 24-hour periods from your exact pick-up time to your exact return time. Tell me those dates and times and I\'ll show the calculation.', INITIAL_SUGGESTIONS); return;
+      }
+      if (stage === 'idle' && /tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg)) {
+        reply('Our car is a Suzuki Swift — automatic, air-conditioned, seats five — at Bds$120/day. What pick-up and return dates and times do you need?', ['Book the Suzuki Swift', 'Start over']); return;
+      }
       if (stage === 'idle' && /book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg)) {
         const dates = parseChatDates(msg);
         if (dates.length >= 1) { await handleDates(dates, reply); return; }
@@ -434,7 +443,8 @@ export function ChatWidget() {
         if (msg.replace(/\D/g, '').length < 7) { reply('What phone number can we reach you on?'); return; }
         const next = { ...draft, phone: msg }; setDraft(next); setStage('confirm');
         const days = rentalDays(next.pickupDate, next.returnDate, next.pickupTime, next.returnTime);
-        reply(`Here's your booking: Suzuki Swift, ${next.pickupDate} ${next.pickupTime} to ${next.returnDate} ${next.returnTime}, pick-up ${next.pickupLocation}. ${days} day(s) at Bds$120 = Bds$${days * 120} total. Name ${next.name}, ${next.email}, ${next.phone}. Reply "confirm" to continue to the licence step — nothing is booked until that is done.`, ['Confirm', 'Start over']);
+        const hours = (new Date(`${next.returnDate}T${next.returnTime}`).getTime() - new Date(`${next.pickupDate}T${next.pickupTime}`).getTime()) / 3600000;
+        reply(`Here's your booking: Suzuki Swift, ${next.pickupDate} ${next.pickupTime} to ${next.returnDate} ${next.returnTime}, pick-up ${next.pickupLocation}. That's ${hours} hours, counted in 24-hour periods = ${days} day(s) × Bds$120 = Bds$${days * 120} total. Name ${next.name}, ${next.email}, ${next.phone}. Reply "confirm" to continue to the licence step — nothing is booked until that is done.`, ['Confirm', 'Start over']);
         return;
       }
       if (stage === 'confirm') {

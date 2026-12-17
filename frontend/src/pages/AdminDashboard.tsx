@@ -29,7 +29,7 @@ interface Booking {
   status: string;
 }
 
-interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; vehicleRules?:string; photos:string[]; verified?:boolean; showOnSite?:boolean; }
+interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; vehicleRules?:string; photos:string[]; verified?:boolean; showOnSite?:boolean; onSite?:boolean; blockedReasons?:string[]; }
 type SortKey = 'bookingId' | 'customerName' | 'vehicleId' | 'pickupDate' | 'returnDate' | 'totalDays' | 'totalCost';
 
 export function AdminDashboard() {
@@ -165,7 +165,7 @@ export function AdminDashboard() {
 
   const fetchInquiries = async () => { try { const r=await fetch(`${API_BASE}/admin/owner-inquiries`,{credentials:'include'}); if(r.ok){ const d=await r.json(); setInquiries(d.inquiries||[]); } } catch {} };
   useEffect(()=>{ if(authenticated) fetchInquiries(); },[authenticated]);
-  const setInquiryToggles = async (id:string, patch:{verified?:boolean; showOnSite?:boolean}) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/toggles`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(patch)}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status,verified:d.verified,showOnSite:d.showOnSite}:x)); } catch { setError('Failed to update inquiry toggles'); } finally { setToggling(null); } };
+  const setInquiryToggles = async (id:string, patch:{verified?:boolean; showOnSite?:boolean}) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/toggles`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(patch)}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status,verified:d.verified,showOnSite:d.showOnSite,onSite:d.onSite,blockedReasons:d.blockedReasons}:x)); } catch { setError('Failed to update inquiry toggles'); } finally { setToggling(null); } };
   const saveInquiryRate = async (id:string) => { const rate=Number(rateDrafts[id]); if(!Number.isFinite(rate)||rate<=0){ setError('Daily rate must be more than Bds$0'); return; } setSavingRate(id); setError(''); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/rate`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({dailyRate:rate})}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed to save rate'); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,dailyRate:String(d.dailyRate)}:x)); setRateDrafts(prev=>{const n={...prev}; delete n[id]; return n;}); } catch(e) { setError(e instanceof Error?e.message:'Failed to save rate'); } finally { setSavingRate(null); } };
   // Check for existing session on mount, then load bookings if valid
   useEffect(() => {
@@ -377,7 +377,8 @@ export function AdminDashboard() {
           {inquiries.length===0 ? <p style={{color:'var(--color-dark-gray)',padding:'var(--space-6)'}}>No owner inquiries yet.</p> : inquiries.map((q,i)=>{
             const verified=q.verified ?? ['Accepted','Listed'].includes(q.status);
             const shown=verified && (q.showOnSite ?? ['Accepted','Listed'].includes(q.status));
-            const listed=verified && shown;
+            const listed=q.onSite ?? (verified && shown);
+            const blocked=(q.blockedReasons||[]).filter(r=>r!=='not verified' && r!=='Show on site is off');
             const busy=toggling===q.inquiryId;
             return (
             <div key={q.inquiryId} style={{borderTop:i?'2px solid var(--color-charcoal)':'none',padding:'var(--space-4) var(--space-6)',display:'flex',gap:'var(--space-4)',flexWrap:'wrap',justifyContent:'space-between',alignItems:'flex-start',backgroundColor:i%2?'var(--color-background)':'var(--color-surface)'}}>
@@ -406,7 +407,7 @@ export function AdminDashboard() {
                 </div>
               </div>
               <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'var(--space-3)'}}>
-                <span style={{padding:'2px 10px',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',border:'2px solid',borderColor:listed?'var(--color-success)':'var(--color-medium-gray)',color:listed?'var(--color-success)':'var(--color-dark-gray)'}}>{listed?'On site':verified?'Verified · hidden':(q.status||'New')}</span>
+                <span style={{padding:'2px 10px',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-bold)',textTransform:'uppercase',border:'2px solid',borderColor:listed?'var(--color-success)':'var(--color-medium-gray)',color:listed?'var(--color-success)':'var(--color-dark-gray)'}}>{listed?'On site':blocked.length?`Not on site — ${blocked.join('; ')}`:verified?'Verified · hidden':(q.status||'New')}</span>
                 {([['Verified',verified,false,()=>setInquiryToggles(q.inquiryId,{verified:!verified})],['Show on site',shown,!verified,()=>setInquiryToggles(q.inquiryId,{showOnSite:!shown})]] as const).map(([label,on,blocked,act])=>(
                 <button key={label} type="button" role="switch" aria-checked={on} aria-label={`${label}: ${q.year} ${q.make} ${q.model}`} disabled={busy||blocked}
                   onClick={act} title={blocked?'Verify first':undefined}

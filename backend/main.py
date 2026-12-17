@@ -2431,6 +2431,35 @@ def _is_public_vehicle(vehicle: dict, inquiry) -> bool:
         return bool(flags['verified'] and flags['showOnSite'] and available)
     return True
 
+def _inquiry_public_state(o: dict, verified=None, show=None) -> dict:
+    """Why an owner car is / is not on the public site, for admin UI.
+
+    Toggles alone do not put a car on site: test-marked cars never list,
+    a missing/zero rate is filtered by /api/vehicles, and an owner who
+    toggled unavailable is hidden. Admin must show that reason instead
+    of claiming "On site" from the two toggles alone.
+    """
+    flags = _inquiry_flags(o)
+    v = flags['verified'] if verified is None else bool(verified)
+    sh = flags['showOnSite'] if show is None else bool(show and v)
+    available = _truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable', '')).strip() else True
+    try:
+        rate = float(o.get('dailyRate') or 0)
+    except (TypeError, ValueError):
+        rate = 0
+    reasons = []
+    if _is_test_marked(o):
+        reasons.append('test vehicle — never shown publicly')
+    if not v:
+        reasons.append('not verified')
+    elif not sh:
+        reasons.append('Show on site is off')
+    if rate <= 0:
+        reasons.append('no daily rate set')
+    if not available:
+        reasons.append('owner marked unavailable')
+    return {'onSite': not reasons, 'blockedReasons': reasons}
+
 def _fetch_owner_inquiries() -> list[dict]:
     if not SPREADSHEET_ID: return []
     svc=_get_sheets()
@@ -2443,6 +2472,7 @@ def _fetch_owner_inquiries() -> list[dict]:
         urls=[x.strip() for x in str(o.get('photoUrls','')).splitlines() if x.strip()]
         o['photos']=[_signed_photo_url(x) or (urls[i] if i<len(urls) else '') for i,x in enumerate(paths)] or urls
         o.update(_inquiry_flags(o))
+        o.update(_inquiry_public_state(o))
         out.append(o)
     return out[::-1]
 
@@ -2542,7 +2572,8 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
             new_show=False
         vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
         owner_available=_truthy(o.get('ownerAvailable')) if str(o.get('ownerAvailable','')).strip() else True
-        if new_verified and new_show and owner_available and not _is_test_marked(o):
+        state=_inquiry_public_state(o, new_verified, new_show)
+        if state['onSite']:
             _upsert_vehicle(svc, o, vehicle_id)
             status='Listed'
         else:
@@ -2558,7 +2589,7 @@ def _apply_inquiry_toggles(inquiry_id: str, verified, show_on_site) -> dict:
         # Persist status (B) + flags (Q:S)
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!B{idx}', valueInputOption='RAW', body={'values':[[status]]}).execute()
         svc.spreadsheets().values().update(spreadsheetId=SPREADSHEET_ID, range=f'OwnerInquiries!Q{idx}:S{idx}', valueInputOption='RAW', body={'values':[[str(new_verified).lower(), str(new_show).lower(), str(email_flag).lower()]]}).execute()
-        return {"success":True,"inquiryId":inquiry_id,"status":status,"verified":new_verified,"showOnSite":new_show,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent}
+        return {"success":True,"inquiryId":inquiry_id,"status":status,"verified":new_verified,"showOnSite":new_show,"vehicleId":vehicle_id,"acceptanceEmailSent":email_sent,"onSite":state["onSite"],"blockedReasons":state["blockedReasons"]}
     raise HTTPException(404, "Inquiry not found")
 
 @app.post("/api/admin/owner-inquiries/{inquiry_id}/toggles")

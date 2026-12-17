@@ -588,7 +588,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
         {_email_logo_html(52)}
       </td>
       <td style="text-align:right;vertical-align:middle;">
-        <span style="font-size:12px;color:#FFCC00;text-transform:uppercase;letter-spacing:2px;font-weight:600;">Car Rental</span>
+        
       </td>
     </tr></table>
   </td></tr>
@@ -3222,18 +3222,54 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
         _send_gmail(req.customerEmail, f"Request received {ref} — confirmation within {window_h} hours",
                     _branded_email_html(body.replace(chr(10), "<br>")), body)
 
-def _notify_renter_decision(b: dict, accepted: bool):
+def _notify_renter_decision(b: dict, accepted: bool) -> bool:
+    """Email the renter the owner decision; return/log the send result.
+
+    Accept sends the full booking confirmation (secondary email after the
+    initial request-received notice). The result is surfaced to the caller
+    and logged so a failed send is never silent.
+    """
     email = b.get('customerEmail','')
-    if not email:
-        return
     ref = b.get('bookingId','')
+    if not email:
+        logger.error("Lead %s decision email skipped: no customerEmail on booking row", ref)
+        return False
     if accepted:
-        _send_customer_confirmation(_req_from_row(b), ref, float(b.get('totalCost') or 0))
+        sent = _send_customer_confirmation(_req_from_row(b), ref, float(b.get('totalCost') or 0))
     else:
         body = (f"Hi {b.get('customerName','')},\n\nSorry — the owner could not confirm request {ref}, "
                 f"so it has not been booked and the hold on your dates is released. "
                 f"Please choose another car or dates at {SITE_URL}/book\n\nDon's Rental")
-        _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
+        sent = _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
+    logger.info("Lead %s renter decision email accepted=%s sent=%s", ref, accepted, sent)
+    if not sent:
+        logger.error("Lead %s renter decision email FAILED accepted=%s", ref, accepted)
+    return bool(sent)
+
+def _notify_owner_decision(lead: dict, b: dict, accepted: bool) -> bool:
+    """Secondary confirmation to the owner after they accept/decline."""
+    email = str(lead.get('ownerEmail','') or '').strip()
+    ref = lead.get('leadId','') or b.get('bookingId','')
+    if not email:
+        logger.error("Lead %s owner decision email skipped: no ownerEmail", ref)
+        return False
+    total = float(b.get('totalCost') or 0)
+    commission, payout = _owner_payout_breakdown(total)
+    if accepted:
+        subject = f"Booking confirmed {ref} — your car is booked"
+        body = (f"Hi,\n\nYou accepted request {ref} and the booking is now confirmed.\n\n"
+                f"Renter: {b.get('customerName','')}\n"
+                f"Rental: {b.get('pickupDate','')} {b.get('pickupTime','')} to {b.get('returnDate','')} {b.get('returnTime','')}\n"
+                f"Total: Bds${total:.0f} · Don's Rental commission (15%): Bds${commission:.0f} · You receive (85%): Bds${payout:.0f}\n\n"
+                f"The customer has been sent their booking confirmation and the dates are on the calendar. "
+                f"See the full booking in your owner dashboard: {SITE_URL}/owner\n\nDon's Rental")
+    else:
+        subject = f"Request {ref} declined"
+        body = (f"Hi,\n\nYou declined request {ref}. The hold on those dates is released and the customer has been notified.\n\n"
+                f"Owner dashboard: {SITE_URL}/owner\n\nDon's Rental")
+    sent = _send_gmail(email, subject, _branded_email_html(_escape_html(body).replace(chr(10), "<br>")), body)
+    logger.info("Lead %s owner decision email accepted=%s sent=%s", ref, accepted, sent)
+    return bool(sent)
 
 def _decide_lead(lead: dict, action: str) -> dict:
     """Accept/decline/expire a pending lead. Caller checks authorisation."""
@@ -3247,9 +3283,10 @@ def _decide_lead(lead: dict, action: str) -> dict:
     _set_booking_status(ref, 'Confirmed' if action == 'accept' else status)
     if action == 'accept' and b:
         _add_to_calendar(_req_from_row(b), ref)
-    if b:
-        _notify_renter_decision(b, action == 'accept')
-    return {'success': True, 'leadId': ref, 'status': status}
+    renter_sent = _notify_renter_decision(b, action == 'accept') if b else False
+    owner_sent = _notify_owner_decision(lead, b, action == 'accept') if action in ('accept','decline') else False
+    return {'success': True, 'leadId': ref, 'status': status,
+            'renterEmailSent': renter_sent, 'ownerEmailSent': owner_sent}
 
 _LAST_LEAD_SWEEP = [0.0]
 

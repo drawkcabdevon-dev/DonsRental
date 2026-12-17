@@ -154,6 +154,27 @@ export function ListYourCar() {
   const hscrollRef = useRef<HTMLDivElement>(null);
   const [panelIndex, setPanelIndex] = useState(0);
 
+  // Direct link straight to the owner inquiry form, e.g.
+  // /list-your-car#list-your-car-form (alias #owner-inquiry).
+  // The browser's own anchor jump fires before React renders, so
+  // scroll once mounted — and again shortly after, once images and
+  // layout settle — landing the visitor on the form, not the hero.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash !== '#list-your-car-form' && hash !== '#owner-inquiry') return;
+    const scrollToForm = () => {
+      document
+        .getElementById('list-your-car-form')
+        ?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    };
+    const raf = requestAnimationFrame(scrollToForm);
+    const timer = window.setTimeout(scrollToForm, 400);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   const scrollToPanel = (index: number) => {
     const el = hscrollRef.current;
     if (!el) return;
@@ -637,11 +658,11 @@ export function ListYourCar() {
       </div>
 
       {/* ── Intake form ──────────────────────────────── */}
-      <section className="lyc-section lyc-form-section" aria-labelledby="lyc-form-heading">
+      <section className="lyc-section lyc-form-section" id="list-your-car-form" aria-labelledby="lyc-form-heading">
         <Reveal>
           <p className="lyc-eyebrow">Get started</p>
           <h2 id="lyc-form-heading">Tell us about your car</h2>
-          <p className="lyc-form-intro" id="list-your-car-form">
+          <p className="lyc-form-intro">
             Want to see your car listed here online? Submit your details if you are
             interested.
           </p>

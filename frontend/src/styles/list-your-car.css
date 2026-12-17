@@ -648,6 +648,7 @@
 /* ── Form ─────────────────────────────────────────── */
 .lyc-form-section {
   padding-top: var(--space-12);
+  scroll-margin-top: 72px;
 }
 
 .lyc-form-intro {

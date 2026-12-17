@@ -313,9 +313,9 @@ export function ListYourCar() {
               Your car could be earning <span className="lyc-highlight">while it sits.</span>
             </h1>
             <p className="lyc-lede">
-              We host your car on our rental site, take over the marketing for it, and send
-              rental requests straight to you. You set your daily rate and decide on every
-              request. We take a flat 15% commission on each booking — you keep 85%.
+              List your car on our rental site and we handle the marketing. Rental requests come
+              straight to you, you set your daily rate, and nothing is booked until you accept.
+              We take a flat 15% on each booking — you keep 85%.
             </p>
             <div className="lyc-hero-actions">
               <a className="lyc-cta" href="#list-your-car-form">
@@ -338,7 +338,7 @@ export function ListYourCar() {
                 <span className="lyc-price-chip">Bds$120 / day</span>
               </figcaption>
             </figure>
-            <p className="lyc-hero-caption">Yours sets its own price.</p>
+            <p className="lyc-hero-caption">Your car, your price.</p>
           </Reveal>
         </div>
       </section>

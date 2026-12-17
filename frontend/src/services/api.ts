@@ -16,12 +16,13 @@ export interface OwnerInquiry {
   photoUrls: string[]; photoPaths: string[];
 }
 
-const AVAILABILITY_TIMEOUT_MS = 10000;
+const AVAILABILITY_TIMEOUT_MS = 15000;
+const CHAT_TIMEOUT_MS = 60000;
 
 // Fetch with a hard timeout so an availability check can never leave the
 // UI stuck on "Checking availability...". An optional caller signal lets
 // a newer selection cancel a stale in-flight request.
-async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs = AVAILABILITY_TIMEOUT_MS): Promise<Response> {
+async function withTimeout<T>(init: RequestInit, timeoutMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const callerSignal = init.signal;
   const onCallerAbort = () => controller.abort();
@@ -31,11 +32,25 @@ async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs
   }
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await run(controller.signal);
   } finally {
     clearTimeout(timeoutId);
     callerSignal?.removeEventListener('abort', onCallerAbort);
   }
+}
+
+async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs = AVAILABILITY_TIMEOUT_MS): Promise<Response> {
+  return withTimeout(init, timeoutMs, (signal) => fetch(input, { ...init, signal }));
+}
+
+// Timeout covers reading/parsing the body too: a response whose headers
+// arrive but whose body stalls must not leave the UI on "Checking...".
+async function fetchJsonWithTimeout(input: string, init: RequestInit = {}, timeoutMs = AVAILABILITY_TIMEOUT_MS): Promise<{ response: Response; data: any }> {
+  return withTimeout(init, timeoutMs, async (signal) => {
+    const response = await fetch(input, { ...init, signal });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  });
 }
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
@@ -54,9 +69,8 @@ export const api = {
   // Get available vehicles
   async getVehicles(): Promise<Vehicle[]> {
     try {
-      const response = await fetch(`${API_BASE}/vehicles`);
+      const { response, data } = await fetchJsonWithTimeout(`${API_BASE}/vehicles`);
       if (!response.ok) throw new Error('Failed to fetch vehicles');
-      const data = await response.json();
       return (data.vehicles || []).filter(isPublicVehicle).map((v: Vehicle) => ({
         ...v,
         features: Array.isArray(v.features)
@@ -159,17 +173,16 @@ export const api = {
 
   // Check availability
   async checkAvailability(pickupDate: string, returnDate: string, vehicleId: string = 'v1', signal?: AbortSignal): Promise<{ available: boolean; conflicts: { type: string }[] }> {
-    const response = await fetchWithTimeout(`${API_BASE}/check-availability`, {
+    const { response, data } = await fetchJsonWithTimeout(`${API_BASE}/check-availability`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pickupDate, returnDate, vehicleId }),
       signal,
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Availability check failed' }));
-      throw new Error(error.detail || 'Availability check failed');
+      throw new Error(data.detail || 'Availability check failed');
     }
-    return await response.json();
+    return data;
   },
 
   // Booked dates for a calendar month. Goes through API_BASE (not a
@@ -236,13 +249,12 @@ export const api = {
   // Chat with the booking agent
   async chat(message: string, sessionId: string = ''): Promise<{ response: string; bookingRef: string; sessionId?: string }> {
     try {
-      const response = await fetch(`${API_BASE}/chat`, {
+      const { response, data } = await fetchJsonWithTimeout(`${API_BASE}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, session_id: sessionId }),
-      });
-      if (!response.ok) throw new Error('Chat failed');
-      const data = await response.json();
+      }, CHAT_TIMEOUT_MS);
+      if (!response.ok || !data.response) throw new Error('Chat failed');
       return {
         response: data.response,
         bookingRef: data.booking_ref || data.bookingRef || '',
@@ -250,7 +262,7 @@ export const api = {
       };
     } catch (error) {
       console.error('Chat error:', error);
-      return { response: 'Sorry, I\'m having trouble connecting. Please try again.', bookingRef: '', sessionId: '' };
+      return { response: 'Sorry, I could not confirm that just now. Please try again in a moment, or continue to booking and we will confirm your dates there.', bookingRef: '', sessionId: '' };
     }
   },
 

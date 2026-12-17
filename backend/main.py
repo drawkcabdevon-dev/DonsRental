@@ -1063,6 +1063,7 @@ async def _query_agent(message: str, principal_id: str) -> str:
                 raise HTTPException(502, f"Agent Engine error ({resp.status_code}): {text.decode(errors='replace')[:500]}")
 
             parts = []
+            agent_error = None
             async for line in resp.aiter_lines():
                 if not line:
                     continue
@@ -1071,13 +1072,20 @@ async def _query_agent(message: str, principal_id: str) -> str:
                 except json.JSONDecodeError:
                     continue
                 if "error_code" in chunk:
+                    # Do not return partial text (e.g. "Let me check...")
+                    # as a successful reply when the agent/tool failed:
+                    # the customer would see checking with no confirmation.
+                    agent_error = chunk
                     logger.warning("Agent error: %s - %s", chunk.get("error_code"), chunk.get("error_message"))
                     continue
                 content = chunk.get("content") or {}
                 for p in content.get("parts", []):
                     if "text" in p:
                         parts.append(p["text"])
-            return " ".join(parts)
+            text = " ".join(parts).strip()
+            if agent_error is not None or not text:
+                raise HTTPException(502, "Chat assistant could not confirm that just now. Please try again.")
+            return text
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):

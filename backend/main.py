@@ -1016,15 +1016,19 @@ _CHAT_SESSION_SECRET = hmac.new(
 ).hexdigest()
 _CHAT_SESSION_MAX_AGE = 30 * 24 * 60 * 60
 
-def _make_chat_session_token(principal_id: str) -> str:
-    payload = f"chat:{principal_id}:{int(time.time())}"
+def _make_chat_session_token(principal_id: str, agent_session_id: str = "") -> str:
+    # agent_session_id is the real Agent Engine session created via
+    # async_create_session; empty only for legacy tokens minted before
+    # that session existed. It is signed, so clients cannot substitute
+    # another customer's session.
+    payload = f"chat:{principal_id}:{agent_session_id}:{int(time.time())}"
     signature = hmac.new(
         _CHAT_SESSION_SECRET.encode(), payload.encode(), hashlib.sha256
     ).hexdigest()
     encoded = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
     return f"{encoded}.{signature}"
 
-def _verify_chat_session_token(token: str) -> Optional[str]:
+def _verify_chat_session_token(token: str) -> Optional[tuple[str, str]]:
     try:
         encoded, signature = token.rsplit(".", 1)
         payload = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode()
@@ -1033,69 +1037,128 @@ def _verify_chat_session_token(token: str) -> Optional[str]:
         ).hexdigest()
         if not hmac.compare_digest(signature, expected):
             return None
-        prefix, principal_id, issued_at = payload.split(":", 2)
+        parts = payload.split(":")
+        if len(parts) == 3:  # legacy token: no Agent Engine session yet
+            prefix, principal_id, issued_at = parts
+            agent_session_id = ""
+        elif len(parts) == 4:
+            prefix, principal_id, agent_session_id, issued_at = parts
+        else:
+            return None
         age = int(time.time()) - int(issued_at)
         if prefix != "chat" or not principal_id or age < 0 or age > _CHAT_SESSION_MAX_AGE:
             return None
-        return principal_id
+        return principal_id, agent_session_id
     except (ValueError, TypeError, UnicodeDecodeError):
         return None
 
-async def _query_agent(message: str, principal_id: str) -> str:
+async def _create_agent_session(client: httpx.AsyncClient, headers: dict, principal_id: str) -> str:
+    """Create a real Agent Engine session and return its id.
+
+    Agent Engine rejects a streamQuery whose session_id it did not
+    create (400 unknown session_id), so the backend must not invent
+    one from the chat principal. AdkApp exposes async_create_session;
+    older deployments named it create_session, hence the fallback.
+    """
+    url = f"https://{LOCATION}-aiplatform.googleapis.com/v1beta1/{AGENT_ENGINE}:query"
+    last_error = ""
+    for class_method in ("async_create_session", "create_session"):
+        resp = await client.post(
+            url,
+            json={"class_method": class_method, "input": {"user_id": principal_id}},
+            headers=headers,
+        )
+        if resp.status_code == 200:
+            output = resp.json().get("output") or {}
+            session_id = output.get("id") or output.get("session_id") or output.get("sessionId")
+            if session_id:
+                return str(session_id)
+            last_error = "create_session response had no session id"
+            break
+        last_error = f"{class_method} -> {resp.status_code}: {resp.text[:300]}"
+        if resp.status_code not in (400, 404):
+            break
+    logger.error("Agent session creation failed: %s", last_error)
+    raise HTTPException(502, "Chat assistant could not confirm that just now. Please try again.")
+
+
+async def _stream_agent(client: httpx.AsyncClient, headers: dict, message: str,
+                        principal_id: str, agent_session_id: str) -> tuple[Optional[str], bool]:
+    """Stream one agent reply. Returns (text, session_stale).
+
+    session_stale is True when Agent Engine says the session is
+    unknown/expired, so the caller can create a fresh one and retry
+    once instead of failing every message in that conversation.
+    """
+    url = f"https://{LOCATION}-aiplatform.googleapis.com/v1beta1/{AGENT_ENGINE}:streamQuery"
+    body = {
+        "input": {
+            "message": message,
+            "user_id": principal_id,
+            "session_id": agent_session_id,
+        },
+    }
+    async with client.stream("POST", url, json=body, headers=headers) as resp:
+        if resp.status_code != 200:
+            text = (await resp.aread()).decode(errors="replace")
+            logger.error("Agent Engine error %s: %s", resp.status_code, text[:500])
+            stale = resp.status_code in (400, 404) and "session" in text.lower()
+            return None, stale
+        parts = []
+        agent_error = None
+        async for line in resp.aiter_lines():
+            if not line:
+                continue
+            try:
+                chunk = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "error_code" in chunk:
+                # Do not return partial text (e.g. "Let me check...")
+                # as a successful reply when the agent/tool failed:
+                # the customer would see checking with no confirmation.
+                agent_error = chunk
+                logger.warning("Agent error: %s - %s", chunk.get("error_code"), chunk.get("error_message"))
+                continue
+            content = chunk.get("content") or {}
+            for p in content.get("parts", []):
+                if "text" in p:
+                    parts.append(p["text"])
+        text = " ".join(parts).strip()
+        if agent_error is not None or not text:
+            return None, False
+        return text, False
+
+
+async def _query_agent(message: str, principal_id: str, agent_session_id: str = "") -> tuple[str, str]:
     if not AGENT_ENGINE:
         raise HTTPException(503, "Agent Engine not configured (set AGENT_ENGINE env var)")
 
     token = _get_token()
-    url = f"https://{LOCATION}-aiplatform.googleapis.com/v1beta1/{AGENT_ENGINE}:streamQuery"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
     }
-    body = {
-        "input": {"message": message, "user_id": principal_id},
-        "session_id": principal_id,
-    }
-
     async with httpx.AsyncClient(timeout=120) as client:
-        async with client.stream("POST", url, json=body, headers=headers) as resp:
-            if resp.status_code != 200:
-                text = await resp.aread()
-                raise HTTPException(502, f"Agent Engine error ({resp.status_code}): {text.decode(errors='replace')[:500]}")
+        if not agent_session_id:
+            agent_session_id = await _create_agent_session(client, headers, principal_id)
+        text, stale = await _stream_agent(client, headers, message, principal_id, agent_session_id)
+        if stale:
+            agent_session_id = await _create_agent_session(client, headers, principal_id)
+            text, _ = await _stream_agent(client, headers, message, principal_id, agent_session_id)
+        if not text:
+            raise HTTPException(502, "Chat assistant could not confirm that just now. Please try again.")
+        return text, agent_session_id
 
-            parts = []
-            agent_error = None
-            async for line in resp.aiter_lines():
-                if not line:
-                    continue
-                try:
-                    chunk = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if "error_code" in chunk:
-                    # Do not return partial text (e.g. "Let me check...")
-                    # as a successful reply when the agent/tool failed:
-                    # the customer would see checking with no confirmation.
-                    agent_error = chunk
-                    logger.warning("Agent error: %s - %s", chunk.get("error_code"), chunk.get("error_message"))
-                    continue
-                content = chunk.get("content") or {}
-                for p in content.get("parts", []):
-                    if "text" in p:
-                        parts.append(p["text"])
-            text = " ".join(parts).strip()
-            if agent_error is not None or not text:
-                raise HTTPException(502, "Chat assistant could not confirm that just now. Please try again.")
-            return text
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
-    principal_id = _verify_chat_session_token(req.session_id) if req.session_id else None
-    if not principal_id:
-        principal_id = f"chat_{uuid.uuid4().hex}"
-    session_token = _make_chat_session_token(principal_id)
+    verified = _verify_chat_session_token(req.session_id) if req.session_id else None
+    principal_id, agent_session_id = verified if verified else (f"chat_{uuid.uuid4().hex}", "")
     logger.info("Sending to agent (principal=%s): %s", principal_id, req.message[:100])
     try:
-        text = await _query_agent(req.message, principal_id)
+        text, agent_session_id = await _query_agent(req.message, principal_id, agent_session_id)
+        session_token = _make_chat_session_token(principal_id, agent_session_id)
         ref = _extract_booking_ref(text)
         logger.info("Agent response (len=%d, ref=%s)", len(text), ref or "none")
         return ChatResponse(response=text, booking_ref=ref, session_id=session_token)

@@ -648,6 +648,7 @@
 /* ── Form ─────────────────────────────────────────── */
 .lyc-form-section {
   padding-top: var(--space-12);
+  scroll-margin-top: 72px;
 }
 
 .lyc-form-intro {
@@ -1508,3 +1509,77 @@
 /* Dead-space fix: panels size to content, container height synced in JS */
 .lyc-hscroll { align-items: flex-start; transition: height 350ms ease; overflow-y: hidden; }
 .lyc-panel { height: auto; }
+
+
+/* Easy multi-step owner sign-up (Devon 2026-12-17): one short
+   screen at a time, progress bar, Back/Continue, review at end. */
+.lyc-visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.lyc-signup { max-width: 720px; }
+.lyc-signup-progress { margin-bottom: var(--space-6); }
+.lyc-signup-step-label {
+  font-family: var(--font-mono); font-size: var(--font-size-sm);
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--color-yellow); margin-bottom: var(--space-3);
+}
+.lyc-signup-bar {
+  height: 8px; background: rgba(255,255,255,0.12);
+  border: 1px solid var(--lyc-line); overflow: hidden;
+}
+.lyc-signup-bar span {
+  display: block; height: 100%; background: var(--color-yellow);
+  transition: width 300ms var(--lyc-ease-out);
+}
+.lyc-signup-dots {
+  list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3); padding: 0;
+  font-size: var(--font-size-xs); color: var(--lyc-muted);
+}
+.lyc-signup-dots .lyc-dot-active { color: var(--color-yellow); font-weight: 800; }
+.lyc-signup-dots .lyc-dot-done { color: var(--color-white); }
+.lyc-signup-heading {
+  font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.1;
+  margin-bottom: var(--space-2); outline: none;
+}
+.lyc-signup-hint { color: var(--lyc-muted); margin-bottom: var(--space-6); }
+.lyc-signup fieldset { margin-bottom: var(--space-6); }
+.lyc-signup-nav { display: flex; gap: var(--space-4); align-items: stretch; }
+.lyc-signup-back {
+  min-height: 60px; padding: var(--space-4) var(--space-6);
+  background: transparent; color: var(--color-white);
+  border: var(--border-normal) solid var(--lyc-line);
+  font-family: var(--font-sans); font-weight: 800; cursor: pointer;
+}
+.lyc-signup-back:hover:not(:disabled) { border-color: var(--color-yellow); color: var(--color-yellow); }
+.lyc-signup-back:disabled { opacity: 0.5; cursor: not-allowed; }
+.lyc-signup-next { flex: 1; width: auto; }
+.lyc-signup-review {
+  margin-top: var(--space-6); border: 1px solid var(--lyc-line);
+  padding: var(--space-5, 1.25rem);
+}
+.lyc-signup-review-head {
+  font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em; color: var(--color-yellow);
+  margin-bottom: var(--space-4);
+}
+.lyc-signup-review dl { display: grid; gap: var(--space-3); }
+.lyc-signup-review dl > div {
+  display: grid; grid-template-columns: 72px minmax(0,1fr); gap: var(--space-3);
+  border-bottom: 1px solid var(--lyc-line); padding-bottom: var(--space-3);
+}
+.lyc-signup-review dt { color: var(--lyc-muted); font-weight: 700; }
+.lyc-signup-review dd { overflow-wrap: anywhere; }
+.lyc-signup-review dd button {
+  background: none; border: none; color: var(--color-yellow);
+  font-weight: 800; cursor: pointer; text-decoration: underline;
+  text-underline-offset: 3px; padding: 0 0 0 var(--space-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyc-signup-bar span { transition: none; }
+}
+@media (max-width: 560px) {
+  .lyc-signup-nav { flex-direction: column-reverse; }
+  .lyc-signup-back, .lyc-signup-next { width: 100%; }
+}

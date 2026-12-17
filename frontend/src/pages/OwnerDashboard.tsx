@@ -44,7 +44,10 @@ function RequestLink() {
     <Card>
       <h2>Owner sign in</h2>
       <p>Enter the email you listed your car with. We will email you a one-time sign-in link — no password. If the link expires or you lose it, request a new one here.</p>
-      <label>Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 8, fontWeight: 700, textTransform: 'uppercase', fontSize: 13, letterSpacing: '0.05em', margin: '16px 0' }}>Email
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com"
+          style={{ width: '100%', boxSizing: 'border-box', minHeight: 52, padding: '14px 16px', border: '2px solid #1c1c1c', fontSize: 16, fontFamily: 'inherit', background: '#fff', color: '#1c1c1c' }} />
+      </label>
       <Button variant="primary" isLoading={busy} onClick={async () => {
         setBusy(true);
         try { const r = await api.requestOwnerMagicLink(email.trim()); setMsg(r.message); }

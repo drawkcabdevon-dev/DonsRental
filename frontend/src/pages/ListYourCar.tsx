@@ -149,6 +149,10 @@ export function ListYourCar() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [photos, setPhotos] = useState<File[]>([]);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  // Easy sign-up (Devon 2026-12-17): one short screen at a time
+  // instead of one long form. Same fields, same backend submit.
+  const [signupStep, setSignupStep] = useState(0);
+  const signupHeadingRef = useRef<HTMLHeadingElement>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
   const hscrollRef = useRef<HTMLDivElement>(null);
@@ -264,13 +268,49 @@ export function ListYourCar() {
     setStatus('idle');
   };
 
+  const SIGNUP_STEPS: { title: string; hint: string; fields: (keyof IntakeFields)[] }[] = [
+    { title: 'About you', hint: 'So we can reach you about your car.', fields: ['ownerName', 'phone', 'email'] },
+    { title: 'Your car', hint: 'Just the basics — make, model and year.', fields: ['make', 'model', 'year'] },
+    { title: 'Your rate & rules', hint: 'You set the price. Rules are optional.', fields: ['dailyRate', 'vehicleRules'] },
+    { title: 'Photos & finish', hint: 'Photos are optional here — add them now or later.', fields: [] },
+  ];
+  const lastStep = SIGNUP_STEPS.length - 1;
+
+  const goToStep = (step: number) => {
+    setSignupStep(Math.max(0, Math.min(lastStep, step)));
+    requestAnimationFrame(() => signupHeadingRef.current?.focus());
+  };
+
+  const continueSignup = () => {
+    const all = validate(fields);
+    const stepErrors: FieldErrors = {};
+    for (const key of SIGNUP_STEPS[signupStep].fields) {
+      if (all[key]) stepErrors[key] = all[key];
+    }
+    setErrors(stepErrors);
+    if (Object.keys(stepErrors).length > 0) {
+      requestAnimationFrame(() => errorSummaryRef.current?.focus());
+      return;
+    }
+    goToStep(signupStep + 1);
+  };
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (status === 'sending' || status === 'sent') return;
+    // Enter / Continue on an early screen just moves to the next one.
+    if (signupStep < lastStep) {
+      continueSignup();
+      return;
+    }
     const nextErrors = validate(fields);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setStatus('idle');
+      const firstBad = SIGNUP_STEPS.findIndex((step) =>
+        step.fields.some((key) => nextErrors[key]),
+      );
+      if (firstBad >= 0) setSignupStep(firstBad);
       requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
@@ -669,121 +709,188 @@ export function ListYourCar() {
         </Reveal>
 
         <Reveal delay={80}>
-          <form className="lyc-form" onSubmit={onSubmit} noValidate>
+          <form className="lyc-form lyc-signup" onSubmit={onSubmit} noValidate>
+            <div className="lyc-signup-progress" aria-label={`Sign-up step ${signupStep + 1} of ${SIGNUP_STEPS.length}: ${SIGNUP_STEPS[signupStep].title}`}>
+              <p className="lyc-signup-step-label">
+                Step {signupStep + 1} of {SIGNUP_STEPS.length} — {SIGNUP_STEPS[signupStep].title}
+              </p>
+              <div className="lyc-signup-bar" aria-hidden="true">
+                <span style={{ width: `${((signupStep + 1) / SIGNUP_STEPS.length) * 100}%` }} />
+              </div>
+              <ol className="lyc-signup-dots" aria-hidden="true">
+                {SIGNUP_STEPS.map((step, i) => (
+                  <li key={step.title} className={i === signupStep ? 'lyc-dot-active' : i < signupStep ? 'lyc-dot-done' : ''}>
+                    {step.title}
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <h3 className="lyc-signup-heading" tabIndex={-1} ref={signupHeadingRef}>
+              {SIGNUP_STEPS[signupStep].title}
+            </h3>
+            <p className="lyc-signup-hint">{SIGNUP_STEPS[signupStep].hint}</p>
+
             {Object.values(errors).some(Boolean) && (
               <p className="lyc-error-summary" role="alert" tabIndex={-1} ref={errorSummaryRef}>
                 A few details are missing below — nothing has been sent yet.
               </p>
             )}
 
-            <fieldset>
-              <legend>About you</legend>
-              <div className="lyc-grid">
-                <div className="lyc-field">
-                  <label htmlFor="lyc-ownerName">Your name</label>
-                  <input {...inputProps('ownerName')} type="text" autoComplete="name" required />
-                  {fieldError('ownerName')}
-                </div>
-                <div className="lyc-field">
-                  <label htmlFor="lyc-phone">WhatsApp number</label>
-                  <input
-                    {...inputProps('phone')}
-                    type="tel"
-                    autoComplete="tel"
-                    inputMode="tel"
-                    placeholder="(246) 555-0123"
-                    required
-                  />
-                  {fieldError('phone')}
-                </div>
-                <div className="lyc-field lyc-field-wide">
-                  <label htmlFor="lyc-email">Email</label>
-                  <input {...inputProps('email')} type="email" autoComplete="email" spellCheck={false} />
-                  {fieldError('email')}
-                </div>
-              </div>
-            </fieldset>
-
-            <fieldset>
-              <legend>About the car</legend>
-              <div className="lyc-grid">
-                <div className="lyc-field">
-                  <label htmlFor="lyc-make">Make</label>
-                  <input {...inputProps('make')} type="text" placeholder="Suzuki" required />
-                  {fieldError('make')}
-                </div>
-                <div className="lyc-field">
-                  <label htmlFor="lyc-model">Model</label>
-                  <input {...inputProps('model')} type="text" placeholder="Swift" required />
-                  {fieldError('model')}
-                </div>
-                <div className="lyc-field">
-                  <label htmlFor="lyc-year">Year</label>
-                  <input {...inputProps('year')} type="number" inputMode="numeric" min={1990} max={2027} placeholder="2019" required />
-                  {fieldError('year')}
-                </div>
-                <div className="lyc-field">
-                  <label htmlFor="lyc-dailyRate">
-                    Daily rate you&rsquo;d like, Bds$
-                  </label>
-                  <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
-                  {ownerKeeps !== null && !errors.dailyRate && (
-                    <p className="lyc-hint">
-                      At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong>{' '}
-                      (85%) after the 15% commission.
-                    </p>
-                  )}
-                  {fieldError('dailyRate')}
-                </div>
-                <div className="lyc-field lyc-field-wide">
-                  <label htmlFor="lyc-photos">
-                    Photos of the car <span className="lyc-optional">(optional here)</span>
-                  </label>
-                  <div className="lyc-photo-drop">
-                    <input
-                      id="lyc-photos"
-                      name="photos"
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={onPhotos}
-                      aria-describedby="lyc-photos-hint"
-                    />
-                    <p className="lyc-hint" id="lyc-photos-hint">
-                      Up to 8 photos. They upload when you submit and are used to present
-                      your car to renters.
-                    </p>
+            {signupStep === 0 && (
+              <fieldset>
+                <legend className="lyc-visually-hidden">About you</legend>
+                <div className="lyc-grid">
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-ownerName">Your name</label>
+                    <input {...inputProps('ownerName')} type="text" autoComplete="name" required />
+                    {fieldError('ownerName')}
                   </div>
-                  {photoPreviews.length > 0 && (
-                    <ul className="lyc-photo-list">
-                      {photoPreviews.map((photo) => (
-                        <li key={photo.name}>
-                          <img src={photo.url} alt="" width={96} height={72} loading="lazy" decoding="async" />
-                          <span>{photo.name}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-phone">WhatsApp number</label>
+                    <input
+                      {...inputProps('phone')}
+                      type="tel"
+                      autoComplete="tel"
+                      inputMode="tel"
+                      placeholder="(246) 555-0123"
+                      required
+                    />
+                    {fieldError('phone')}
+                  </div>
+                  <div className="lyc-field lyc-field-wide">
+                    <label htmlFor="lyc-email">Email</label>
+                    <input {...inputProps('email')} type="email" autoComplete="email" spellCheck={false} />
+                    {fieldError('email')}
+                  </div>
                 </div>
-                <div className="lyc-field lyc-field-wide">
-                  <label htmlFor="lyc-vehicleRules">
-                    Rules for your vehicle <span className="lyc-optional">(optional)</span>
-                  </label>
-                  <textarea
-                    {...inputProps('vehicleRules')}
-                    rows={3}
-                    placeholder="For example: drivers 25 and over only, no smoking, Barbados only."
-                  />
-                </div>
-              </div>
-            </fieldset>
+              </fieldset>
+            )}
 
-            <button className="lyc-submit" type="submit" disabled={status === 'sending' || status === 'sent'}>
-              {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
-            </button>
+            {signupStep === 1 && (
+              <fieldset>
+                <legend className="lyc-visually-hidden">Your car</legend>
+                <div className="lyc-grid">
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-make">Make</label>
+                    <input {...inputProps('make')} type="text" placeholder="Suzuki" required />
+                    {fieldError('make')}
+                  </div>
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-model">Model</label>
+                    <input {...inputProps('model')} type="text" placeholder="Swift" required />
+                    {fieldError('model')}
+                  </div>
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-year">Year</label>
+                    <input {...inputProps('year')} type="number" inputMode="numeric" min={1990} max={2027} placeholder="2019" required />
+                    {fieldError('year')}
+                  </div>
+                </div>
+              </fieldset>
+            )}
+
+            {signupStep === 2 && (
+              <fieldset>
+                <legend className="lyc-visually-hidden">Your rate and rules</legend>
+                <div className="lyc-grid">
+                  <div className="lyc-field">
+                    <label htmlFor="lyc-dailyRate">
+                      Daily rate you&rsquo;d like, Bds$
+                    </label>
+                    <input {...inputProps('dailyRate')} type="number" inputMode="decimal" min={1} placeholder="120" required />
+                    {ownerKeeps !== null && !errors.dailyRate && (
+                      <p className="lyc-hint">
+                        At that rate you keep <strong>Bds${ownerKeeps.toFixed(0)} a day</strong>{' '}
+                        (85%) after the 15% commission.
+                      </p>
+                    )}
+                    {fieldError('dailyRate')}
+                  </div>
+                  <div className="lyc-field lyc-field-wide">
+                    <label htmlFor="lyc-vehicleRules">
+                      Rules for your vehicle <span className="lyc-optional">(optional)</span>
+                    </label>
+                    <textarea
+                      {...inputProps('vehicleRules')}
+                      rows={3}
+                      placeholder="For example: drivers 25 and over only, no smoking, Barbados only."
+                    />
+                  </div>
+                </div>
+              </fieldset>
+            )}
+
+            {signupStep === 3 && (
+              <fieldset>
+                <legend className="lyc-visually-hidden">Photos and finish</legend>
+                <div className="lyc-grid">
+                  <div className="lyc-field lyc-field-wide">
+                    <label htmlFor="lyc-photos">
+                      Photos of the car <span className="lyc-optional">(optional here)</span>
+                    </label>
+                    <div className="lyc-photo-drop">
+                      <input
+                        id="lyc-photos"
+                        name="photos"
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={onPhotos}
+                        aria-describedby="lyc-photos-hint"
+                      />
+                      <p className="lyc-hint" id="lyc-photos-hint">
+                        Up to 8 photos. They upload when you submit and are used to present
+                        your car to renters.
+                      </p>
+                    </div>
+                    {photoPreviews.length > 0 && (
+                      <ul className="lyc-photo-list">
+                        {photoPreviews.map((photo) => (
+                          <li key={photo.name}>
+                            <img src={photo.url} alt="" width={96} height={72} loading="lazy" decoding="async" />
+                            <span>{photo.name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+                <div className="lyc-signup-review">
+                  <p className="lyc-signup-review-head">Check your details</p>
+                  <dl>
+                    <div><dt>You</dt><dd>{fields.ownerName} · {fields.phone} · {fields.email} <button type="button" onClick={() => goToStep(0)}>Edit</button></dd></div>
+                    <div><dt>Car</dt><dd>{fields.year} {fields.make} {fields.model} <button type="button" onClick={() => goToStep(1)}>Edit</button></dd></div>
+                    <div><dt>Rate</dt><dd>Bds${fields.dailyRate} a day{ownerKeeps !== null ? ` — you keep Bds$${ownerKeeps.toFixed(0)} (85%)` : ''} <button type="button" onClick={() => goToStep(2)}>Edit</button></dd></div>
+                    {fields.vehicleRules.trim() && (
+                      <div><dt>Rules</dt><dd>{fields.vehicleRules.trim()}</dd></div>
+                    )}
+                    <div><dt>Photos</dt><dd>{photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} ready` : 'None yet — you can add them later'}</dd></div>
+                  </dl>
+                </div>
+              </fieldset>
+            )}
+
+            <div className="lyc-signup-nav">
+              {signupStep > 0 && status !== 'sent' && (
+                <button type="button" className="lyc-signup-back" onClick={() => goToStep(signupStep - 1)} disabled={status === 'sending'}>
+                  ← Back
+                </button>
+              )}
+              {signupStep < lastStep ? (
+                <button className="lyc-submit lyc-signup-next" type="submit">
+                  Continue →
+                </button>
+              ) : (
+                <button className="lyc-submit lyc-signup-next" type="submit" disabled={status === 'sending' || status === 'sent'}>
+                  {status === 'sending' ? 'Submitting…' : status === 'sent' ? 'Submitted' : 'Submit your details'}
+                </button>
+              )}
+            </div>
             <p className="lyc-submit-note">
-              Submitting sends your details to Don&rsquo;s Rental so we can get your car
-              listed and managed.
+              {signupStep < lastStep
+                ? 'One short screen at a time — nothing is sent until the last step.'
+                : "Submitting sends your details to Don\u2019s Rental so we can get your car listed and managed."}
             </p>
             {status === 'sent' && <p className="lyc-handoff" role="status">{statusMessage}</p>}
             {status === 'error' && <p className="lyc-error" role="alert">{statusMessage}</p>}

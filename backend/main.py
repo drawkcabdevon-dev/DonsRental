@@ -2477,12 +2477,15 @@ def _fetch_owner_inquiries() -> list[dict]:
     return out[::-1]
 
 
-def _vehicles_sheet_id(svc):
+def _sheet_id(svc, title):
     meta=svc.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
     for sh in meta.get('sheets',[]):
-        if sh['properties']['title']=='Vehicles':
+        if sh['properties']['title']==title:
             return sh['properties']['sheetId']
     return None
+
+def _vehicles_sheet_id(svc):
+    return _sheet_id(svc, 'Vehicles')
 
 def _delete_vehicle_rows(svc, vehicle_id: str, keep_first: bool=False) -> int:
     """Delete Vehicles rows for vehicle_id (all, or all but first). Idempotent."""
@@ -2598,6 +2601,30 @@ async def admin_owner_inquiry_toggles(inquiry_id: str, req: OwnerInquiryTogglesR
     if req.verified is None and req.showOnSite is None:
         raise HTTPException(400, "Provide verified and/or showOnSite")
     return _apply_inquiry_toggles(inquiry_id, req.verified, req.showOnSite)
+
+@app.delete("/api/admin/owner-inquiries/{inquiry_id}")
+async def admin_delete_owner_inquiry(inquiry_id: str, request: Request, key: str = ""):
+    """Admin deletes an owner inquiry/car (Devon 2026-12-17).
+
+    Removes the OwnerInquiries row and any Vehicles listing for it, so the
+    car leaves the public site. Booking/lead history is kept. No email.
+    """
+    _require_admin(request, key)
+    if not SPREADSHEET_ID: raise HTTPException(503, "Sheet not configured")
+    svc=_get_sheets()
+    rows=svc.spreadsheets().values().get(spreadsheetId=SPREADSHEET_ID, range='OwnerInquiries!A:Z').execute().get('values',[])
+    if len(rows)<2: raise HTTPException(404, "Inquiry not found")
+    headers=[h.strip() for h in rows[0]]
+    for idx,row in enumerate(rows[1:], start=1):  # 0-based sheet index
+        o={h:(row[i] if i<len(row) else '') for i,h in enumerate(headers)}
+        if o.get('inquiryId')!=inquiry_id: continue
+        vehicle_id='own-'+inquiry_id.replace('OI-','').lower()
+        vehicles_removed=_delete_vehicle_rows(svc, vehicle_id)
+        sheet_id=_sheet_id(svc, 'OwnerInquiries')
+        if sheet_id is None: raise HTTPException(503, "OwnerInquiries tab missing")
+        svc.spreadsheets().batchUpdate(spreadsheetId=SPREADSHEET_ID, body={'requests':[{'deleteDimension':{'range':{'sheetId':sheet_id,'dimension':'ROWS','startIndex':idx,'endIndex':idx+1}}}]}).execute()
+        return {"success":True,"inquiryId":inquiry_id,"vehicleId":vehicle_id,"vehiclesRemoved":vehicles_removed,"deleted":True}
+    raise HTTPException(404, "Inquiry not found")
 
 def _col_letter(i: int) -> str:
     s=''

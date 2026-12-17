@@ -3359,6 +3359,25 @@ def _owner_car_view(o: dict) -> dict:
             'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available and not _is_test_marked(o)),
             'photos': o.get('photos', [])}
 
+def _owner_booking_view(b: dict) -> dict:
+    """Full booking card for the authenticated owner of that vehicle only.
+
+    Devon directed owners see the same booking detail as the admin
+    dashboard, licence included, for bookings on their own car.
+    """
+    row = {k: b.get(k, '') for k in
+        ('bookingId', 'vehicleId', 'vehicleName', 'customerName', 'customerEmail',
+         'customerPhone', 'customerAddress', 'pickupDate', 'pickupTime',
+         'returnDate', 'returnTime', 'pickupLocation', 'dropoffLocation',
+         'licenseNumber', 'licenseExpiry', 'licenseIssuer', 'licenseClass',
+         'paymentMethod', 'totalCost', 'totalDays', 'status', 'created')}
+    row['ageAtPickup'] = _age_at(b.get('dateOfBirth', ''), b.get('pickupDate', ''))
+    row['licensePhotoUrl'] = _fresh_license_photo_url(
+        b.get('licensePhotoUrl') or b.get('licensephotourl') or '')
+    row.update(_owner_payout_fields(float(b.get('totalCost') or 0)))
+    row['statusLabel'] = lead_status_label(row.get('status', ''))
+    return row
+
 @app.get("/api/owner/me")
 async def owner_me(request: Request):
     email = _require_owner(request)
@@ -3370,22 +3389,26 @@ async def owner_me(request: Request):
         if lead.get('vehicleId') not in vehicle_ids:
             continue
         b = _booking_row(lead.get('leadId','')) or {}
-        leads.append({'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
-                      'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')), 'expiresAt': lead.get('expiresAt'),
-                      'urgent': _truthy(lead.get('urgent')),
-                      'customerName': b.get('customerName',''), 'pickupDate': b.get('pickupDate',''),
-                      'pickupTime': b.get('pickupTime',''), 'returnDate': b.get('returnDate',''),
-                      'returnTime': b.get('returnTime',''), 'totalCost': b.get('totalCost',''),
-                      'totalDays': b.get('totalDays','')})
+        view = _owner_booking_view(b) if b else {}
+        leads.append({**view,
+                      'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
+                      'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')),
+                      'expiresAt': lead.get('expiresAt'), 'urgent': _truthy(lead.get('urgent'))})
     for b in _fetch_bookings_from_sheet():
         if b.get('vehicleId') in vehicle_ids and str(b.get('status','')).lower() == 'confirmed':
-            row = {k: b.get(k,'') for k in
-                ('bookingId','vehicleId','vehicleName','customerName','pickupDate','pickupTime',
-                 'returnDate','returnTime','totalCost','totalDays','status')}
-            row.update(_owner_payout_fields(float(b.get('totalCost') or 0)))
-            row['statusLabel'] = lead_status_label(row.get('status',''))
-            bookings.append(row)
-    return {'email': email, 'cars': cars, 'leads': leads[::-1], 'bookings': bookings[::-1]}
+            bookings.append(_owner_booking_view(b))
+    today = date.today().isoformat()
+    totals = {
+        'bookingCount': len(bookings),
+        'totalRevenue': round(sum(float(b.get('totalCost') or 0) for b in bookings), 2),
+        'totalCommission': round(sum(float(b.get('commission') or 0) for b in bookings), 2),
+        'totalPayout': round(sum(float(b.get('ownerPayout') or 0) for b in bookings), 2),
+        'upcoming': sum(1 for b in bookings if str(b.get('returnDate') or '') >= today),
+        'pendingLeads': sum(1 for l in leads if l.get('status') == 'Pending'),
+    }
+    totals['past'] = totals['bookingCount'] - totals['upcoming']
+    return {'email': email, 'cars': cars, 'leads': leads[::-1],
+            'bookings': bookings[::-1], 'totals': totals}
 
 class OwnerAvailabilityRequest(BaseModel):
     available: bool

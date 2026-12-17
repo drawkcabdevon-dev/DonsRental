@@ -624,10 +624,11 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <div style={{ backgroundColor: 'var(--color-charcoal)', border: '4px solid var(--color-yellow)', padding: 'var(--space-12)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 380, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, width: 30, height: 30, borderTop: '4px solid var(--color-yellow)', borderLeft: '4px solid var(--color-yellow)' }} />
               <div style={{ position: 'absolute', bottom: 0, right: 0, width: 30, height: 30, borderBottom: '4px solid var(--color-yellow)', borderRight: '4px solid var(--color-yellow)' }} />
-              {/* Licence-snap illustration (no stock/fake licence image):
-                  mirrors the booking flow's upload step. */}
-              <div style={{ padding: 'var(--space-10) var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 320 }}>
-                <Icons.camera style={{ width: 56, height: 56, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-4)' }} />
+              {/* Sample Barbados licence (Devon-supplied) inside the
+                  upload frame, mirroring the booking flow's upload step. */}
+              <div style={{ padding: 'var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 340 }}>
+                <img src="/barbados-licence-sample.svg" alt="Sample Barbados driving licence" width={394} height={507} loading="lazy" style={{ width: 170, height: 'auto', display: 'block', margin: '0 auto var(--space-5)', borderRadius: 10, transform: 'rotate(-2deg)', boxShadow: '0 16px 36px rgba(0,0,0,0.5)' }} />
+                <Icons.camera style={{ width: 36, height: 36, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-3)' }} />
                 <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 800, color: 'var(--color-white)', textTransform: 'uppercase' }}>Tap to upload or take photo</div>
                 <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginTop: 'var(--space-2)' }}>Your Barbados driver's licence</div>
               </div>

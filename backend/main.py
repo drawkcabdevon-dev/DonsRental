@@ -1139,7 +1139,7 @@ async def _query_agent(message: str, principal_id: str, agent_session_id: str = 
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
     }
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=50) as client:
         if not agent_session_id:
             agent_session_id = await _create_agent_session(client, headers, principal_id)
         text, stale = await _stream_agent(client, headers, message, principal_id, agent_session_id)
@@ -1151,13 +1151,83 @@ async def _query_agent(message: str, principal_id: str, agent_session_id: str = 
         return text, agent_session_id
 
 
+def _chat_dates(message: str) -> list:
+    """Dates a customer typed: ISO (2026-12-20) or Dec 20, 2026 / 20 Dec."""
+    found = []
+    for m in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", message):
+        try: found.append(date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+        except ValueError: pass
+    if len(found) >= 2:
+        return found[:2]
+    months = {m: i + 1 for i, m in enumerate(
+        ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"])}
+    today = date.today()
+    for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?", message, re.I):
+        year = int(m.group(3)) if m.group(3) else today.year
+        try:
+            d = date(year, months[m.group(1).lower()[:3]], int(m.group(2)))
+        except ValueError:
+            continue
+        if not m.group(3) and d < today:
+            d = date(year + 1, d.month, d.day)
+        found.append(d)
+    return found[:2]
+
+
+def _clean_agent_text(text: str) -> str:
+    # Agent Engine content still says "Standard Rental Car" and invents
+    # weekend/weekly specials; fleet truth is one Suzuki Swift, Bds$120.
+    text = re.sub(r"Standard Rental Car", "Suzuki Swift", text, flags=re.I)
+    text = re.sub(r"[^.!?]*\b(weekend|weekly) specials?\b[^.!?]*[.!?]", " ", text, flags=re.I)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+async def _deterministic_chat_reply(message: str):
+    """Fleet/rate/availability from live data, not the agent: the deployed
+    agent answered 'available' for booked dates and named the wrong car
+    (2026-12-17). Returns None to fall through to the agent."""
+    low = message.lower()
+    dates = _chat_dates(message)
+    if len(dates) == 2 and re.search(r"avail|book|rent|need|total|price|cost|from|car", low):
+        pickup, ret = dates
+        if ret < pickup:
+            return "Your return date is before your pick-up date — could you check those dates?"
+        result = await asyncio.to_thread(
+            _check_availability_sync,
+            CheckAvailabilityRequest(pickupDate=pickup.isoformat(),
+                                     returnDate=ret.isoformat(), vehicleId="v1"))
+        days = _calculate_days(pickup.isoformat(), ret.isoformat())
+        span = f"{pickup:%d %b %Y} to {ret:%d %b %Y}"
+        if result.get("available"):
+            return (f"Yes — our Suzuki Swift is available {span}. "
+                    f"That's {days} day{'s' if days != 1 else ''} at Bds$120/day, "
+                    f"Bds${days * 120} total. Tap Book to reserve it, or tell me "
+                    f"your pick-up time and location and I'll help you continue.")
+        return (f"Sorry — our Suzuki Swift is already booked for part of {span}. "
+                f"Try different dates and I'll check again straight away.")
+    if re.search(r"\b(cars?|vehicles?|fleet|daily rate|rate|price|cost per day)\b", low) \
+            and not re.search(r"my name|licen[cs]e|phone|email", low):
+        return ("We have one car: a Suzuki Swift at Bds$120/day. "
+                "Tell me your pick-up and return dates and I'll check availability.")
+    return None
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     verified = _verify_chat_session_token(req.session_id) if req.session_id else None
     principal_id, agent_session_id = verified if verified else (f"chat_{uuid.uuid4().hex}", "")
+    try:
+        deterministic = await _deterministic_chat_reply(req.message)
+    except Exception as e:
+        logger.warning("Deterministic chat reply failed, using agent: %s", e)
+        deterministic = None
+    if deterministic:
+        return ChatResponse(response=deterministic, booking_ref="",
+                            session_id=_make_chat_session_token(principal_id, agent_session_id))
     logger.info("Sending to agent (principal=%s): %s", principal_id, req.message[:100])
     try:
         text, agent_session_id = await _query_agent(req.message, principal_id, agent_session_id)
+        text = _clean_agent_text(text)
         session_token = _make_chat_session_token(principal_id, agent_session_id)
         ref = _extract_booking_ref(text)
         logger.info("Agent response (len=%d, ref=%s)", len(text), ref or "none")

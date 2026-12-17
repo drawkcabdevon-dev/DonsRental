@@ -310,10 +310,37 @@ function parseAgentResponse(text: string) {
 
 const INITIAL_GREETING = "Hi! I'm Don's Rental booking assistant. I can help you book a car in Barbados. What dates do you need a car for?";
 const INITIAL_SUGGESTIONS = [
-  "I need a car for specific dates",
+  "Book the Suzuki Swift",
   "What's the daily rate?",
   "Tell me about the car",
 ];
+
+// Waymaker pattern: guided stages with a draft, validation, summary and
+// confirm — the chat collects, the service (booking API/sheet/calendar)
+// records. Freeform agent chat alone hallucinated fleet/availability.
+type ChatStage = 'idle' | 'dates' | 'times' | 'location' | 'name' | 'email' | 'phone' | 'confirm' | 'done';
+interface ChatDraft { pickupDate: string; returnDate: string; pickupTime: string; returnTime: string; pickupLocation: string; name: string; email: string; phone: string; }
+const EMPTY_DRAFT: ChatDraft = { pickupDate: '', returnDate: '', pickupTime: '09:00', returnTime: '17:00', pickupLocation: '', name: '', email: '', phone: '' };
+const STAGE_LABELS: Record<ChatStage, string> = { idle: 'Ask or book', dates: 'Your dates', times: 'Pick-up & return', location: 'Pick-up location', name: 'Your details', email: 'Your details', phone: 'Your details', confirm: 'Confirm booking', done: 'Continue to licence' };
+
+function parseChatDates(text: string): string[] {
+  const iso = [...text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)].map(m => m[0]);
+  if (iso.length >= 2) return iso.slice(0, 2);
+  const months: Record<string, number> = { jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11 };
+  const out: string[] = [];
+  for (const m of text.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/gi)) {
+    const now = new Date();
+    let year = m[3] ? Number(m[3]) : now.getFullYear();
+    let d = new Date(year, months[m[1].toLowerCase().slice(0,3)], Number(m[2]));
+    if (!m[3] && d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) { year += 1; d = new Date(year, d.getMonth(), d.getDate()); }
+    out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+  }
+  return out.slice(0, 2);
+}
+function rentalDays(pickup: string, ret: string, pickupTime: string, returnTime: string): number {
+  const ms = new Date(`${ret}T${returnTime}`).getTime() - new Date(`${pickup}T${pickupTime}`).getTime();
+  return Math.max(1, Math.ceil(ms / 86400000));
+}
 
 export function ChatWidget() {
   const stored = getStoredSession();
@@ -326,6 +353,8 @@ export function ChatWidget() {
   );
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [stage, setStage] = useState<ChatStage>('idle');
+  const [draft, setDraft] = useState<ChatDraft>(EMPTY_DRAFT);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Persist session on every message change
@@ -345,12 +374,86 @@ export function ChatWidget() {
     return () => window.removeEventListener('donrental-open-chat', handleOpen);
   }, []);
 
+  const handleDates = async (dates: string[], reply: (c: string, s?: string[]) => void) => {
+    if (dates.length < 2) { setStage('dates'); reply('What are your pick-up and return dates? (e.g. Dec 20 to Dec 22)', ['Start over']); return; }
+    const [pickupDate, returnDate] = dates;
+    if (returnDate < pickupDate) { reply('Your return date is before pick-up — could you check those dates?'); return; }
+    const { available } = await api.checkAvailability(pickupDate, returnDate, 'v1');
+    if (!available) { setStage('dates'); reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}. What other dates work?`, ['Start over']); return; }
+    setDraft({ ...draft, pickupDate, returnDate }); setStage('times');
+    const days = rentalDays(pickupDate, returnDate, '09:00', '17:00');
+    reply(`Good news — the Suzuki Swift is available ${pickupDate} to ${returnDate} (${days} day(s), Bds$${days * 120} at Bds$120/day). What pick-up and return times? (e.g. 9am and 5pm, or "same" for those)`, ['9am and 5pm', 'Start over']);
+  };
+
   const sendMessage = async (text?: string) => {
     const msg = text || input.trim();
     if (!msg || isLoading) return;
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: msg, timestamp: new Date() }]);
     setIsLoading(true);
+    const staged = stage !== 'idle' || /^(start over|restart)$/i.test(msg) || (/book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg));
+    const reply = (content: string, suggestions: string[] = []) =>
+      setMessages(prev => [...prev, { role: 'assistant', content, timestamp: new Date(), suggestions }]);
+    try {
+      if (/^(start over|restart)$/i.test(msg)) {
+        setDraft(EMPTY_DRAFT); setStage('idle');
+        reply(INITIAL_GREETING, INITIAL_SUGGESTIONS); return;
+      }
+      if (stage === 'idle' && /book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg)) {
+        const dates = parseChatDates(msg);
+        if (dates.length === 2) { await handleDates(dates, reply); return; }
+        setStage('dates');
+        reply('Our Suzuki Swift is Bds$120/day. What are your pick-up and return dates? (e.g. Dec 20 to Dec 22)', ['Start over']);
+        return;
+      }
+      if (stage === 'dates') { await handleDates(parseChatDates(msg), reply); return; }
+      if (stage === 'times') {
+        const times = [...msg.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/gi)]
+          .map(m => { let h = Number(m[1]); if (m[3]?.toLowerCase() === 'pm' && h < 12) h += 12; if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0; return `${String(h).padStart(2,'0')}:${m[2] || '00'}`; })
+          .filter(t => Number(t.slice(0,2)) < 24);
+        const next = { ...draft, pickupTime: times[0] || draft.pickupTime, returnTime: times[1] || draft.returnTime };
+        setDraft(next); setStage('location');
+        reply(`Pick-up ${next.pickupTime}, return ${next.returnTime}. Where should we meet you for pick-up?`, ['Airport', 'Bridgetown', 'Start over']);
+        return;
+      }
+      if (stage === 'location') {
+        if (msg.length < 3) { reply('Where should we meet you for pick-up?'); return; }
+        setDraft({ ...draft, pickupLocation: msg }); setStage('name');
+        reply('What name is the booking under?'); return;
+      }
+      if (stage === 'name') {
+        if (msg.length < 2) { reply('What name is the booking under?'); return; }
+        setDraft({ ...draft, name: msg }); setStage('email');
+        reply('And your email for the confirmation?'); return;
+      }
+      if (stage === 'email') {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(msg)) { reply("That email doesn't look right — what email should we use?"); return; }
+        setDraft({ ...draft, email: msg }); setStage('phone');
+        reply('And a phone / WhatsApp number we can reach you on?'); return;
+      }
+      if (stage === 'phone') {
+        if (msg.replace(/\D/g, '').length < 7) { reply('What phone number can we reach you on?'); return; }
+        const next = { ...draft, phone: msg }; setDraft(next); setStage('confirm');
+        const days = rentalDays(next.pickupDate, next.returnDate, next.pickupTime, next.returnTime);
+        reply(`Here's your booking: Suzuki Swift, ${next.pickupDate} ${next.pickupTime} to ${next.returnDate} ${next.returnTime}, pick-up ${next.pickupLocation}. ${days} day(s) at Bds$120 = Bds$${days * 120} total. Name ${next.name}, ${next.email}, ${next.phone}. Reply "confirm" to continue to the licence step — nothing is booked until that is done.`, ['Confirm', 'Start over']);
+        return;
+      }
+      if (stage === 'confirm') {
+        if (/^(yes|confirm|book it|ok|okay|sure)/i.test(msg)) {
+          setStage('done');
+          try { localStorage.setItem('donrental_chat_draft', JSON.stringify(draft)); } catch { /* ignore */ }
+          reply('Taking you to the booking form with your dates filled in — snap your licence there to finish. Your booking is only confirmed once that step is submitted.', ['Start over']);
+          window.setTimeout(() => { window.location.href = `/book?pickup=${draft.pickupDate}&return=${draft.returnDate}&vehicle=v1`; }, 1200);
+        } else reply('No problem — type "start over" to change anything, or "confirm" to continue.', ['Confirm', 'Start over']);
+        return;
+      }
+      if (stage === 'done') { reply('That booking is with the form now. Type "start over" for a new one.', ['Start over']); return; }
+    } catch {
+      reply('Sorry, I could not check that just now. Please try again.', ['Start over']);
+      return;
+    } finally {
+      if (staged) setIsLoading(false);
+    }
 
     try {
       const { response, bookingRef, sessionId: verifiedSessionId } = await api.chat(msg, sessionId);
@@ -388,7 +491,7 @@ export function ChatWidget() {
   const activeDates = lastAssistant?.availableDates || [];
 
   return (
-    <div className={`chat-widget ${isOpen ? 'open' : ''}`} data-session-id={sessionId}>
+    <div className={`chat-widget ${isOpen ? 'open' : ''}`}>
       <button
         className="chat-toggle"
         onClick={() => setIsOpen(!isOpen)}
@@ -405,7 +508,7 @@ export function ChatWidget() {
 
       <div className="chat-window">
         <div className="chat-header">
-          <h3>Chat with Don's Rental</h3>
+          <h3>Chat with Don's Rental</h3><span style={{ fontSize: '0.75rem', opacity: 0.85 }}>{STAGE_LABELS[stage]}</span>
           <button className="chat-close" onClick={() => setIsOpen(false)} aria-label="Close chat">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />

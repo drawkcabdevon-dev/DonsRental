@@ -471,7 +471,7 @@ def _upload_to_gcs(image_base64: str, booking_ref: str = "") -> str:
 
 # ── Gmail API Email Helpers ────────────────────────────
 
-def _send_gmail(to: str, subject: str, html_body: str, text_body: str) -> bool:
+def _send_gmail(to: str, subject: str, html_body: str, text_body: str, attachments=None) -> bool:
     """Send an email via Gmail API using the service account."""
     if not to:
         logger.warning("No recipient — skipping email")
@@ -480,8 +480,29 @@ def _send_gmail(to: str, subject: str, html_body: str, text_body: str) -> bool:
         svc = _get_gmail()
         import base64 as b64
         from email.mime.text import MIMEText
+        from email.mime.multipart import MIMEMultipart
+        from email.mime.base import MIMEBase
+        from email import encoders
 
-        msg = MIMEText(html_body, 'html')
+        if attachments:
+            msg = MIMEMultipart('mixed')
+            alt = MIMEMultipart('alternative')
+            alt.attach(MIMEText(text_body or '', 'plain', 'utf-8'))
+            alt.attach(MIMEText(html_body, 'html', 'utf-8'))
+            msg.attach(alt)
+            for filename, content, mime_type in attachments:
+                maintype, _, subtype = (mime_type or 'application/octet-stream').partition('/')
+                part = MIMEBase(maintype, subtype or 'octet-stream')
+                part.set_payload(content.encode('utf-8') if isinstance(content, str) else content)
+                encoders.encode_base64(part)
+                part.add_header('Content-Disposition', 'attachment', filename=filename)
+                if maintype == 'text' and subtype == 'calendar':
+                    part.set_param('method', 'PUBLISH')
+                    part.set_param('charset', 'utf-8')
+                    part.set_param('name', filename)
+                msg.attach(part)
+        else:
+            msg = MIMEText(html_body, 'html')
         msg['to'] = to
         msg['from'] = MAIL_FROM
         msg['subject'] = subject
@@ -569,9 +590,104 @@ def _vehicle_display_name(req: "BookingRequest") -> str:
         return "Suzuki Swift"
     return "Rental Car"
 
+
+# ── Add-to-calendar invites (customer + owner confirmations) ──
+# Booking times are Barbados local (America/Barbados, UTC-4, no DST).
+# Invites carry UTC times so they land correctly in any calendar/timezone.
+# No licence, contact, address or DOB details go in the invite or link.
+
+def _booking_utc_range(req: "BookingRequest"):
+    """(start_utc, end_utc) naive datetimes, or None if unparseable."""
+    try:
+        start = datetime.strptime(f"{req.pickupDate[:10]} {(req.pickupTime or '09:00')[:5]}", '%Y-%m-%d %H:%M')
+        end = datetime.strptime(f"{req.returnDate[:10]} {(req.returnTime or '17:00')[:5]}", '%Y-%m-%d %H:%M')
+    except Exception:
+        return None
+    if end <= start:
+        return None
+    offset = timedelta(hours=4)  # America/Barbados = UTC-4 year-round
+    return start + offset, end + offset
+
+def _ics_escape(text: str) -> str:
+    return (str(text or '').replace('\\', '\\\\').replace(';', '\\;')
+            .replace(',', '\\,').replace('\r\n', '\\n').replace('\n', '\\n'))
+
+def _ics_fold(line: str) -> str:
+    """Fold a content line to <=73 octets per RFC 5545."""
+    out, cur = [], ''
+    for ch in line:
+        if len((cur + ch).encode('utf-8')) > 73:
+            out.append(cur); cur = ' ' + ch
+        else:
+            cur += ch
+    out.append(cur)
+    return '\r\n'.join(out)
+
+def _calendar_invite(req: "BookingRequest", ref: str, audience: str, total_cost: float):
+    """Return (ics_text, google_calendar_url) or (None, '') if dates invalid.
+
+    audience: 'customer' or 'owner'. Description is audience-appropriate
+    and contains no licence/contact/address details.
+    """
+    rng = _booking_utc_range(req)
+    if not rng:
+        return None, ''
+    start_utc, end_utc = rng
+    vehicle = _vehicle_display_name(req)
+    location = req.pickupLocation or 'Barbados'
+    if audience == 'owner':
+        title = f"Don's Rental booking — {vehicle} ({ref})"
+        commission, payout = _owner_payout_breakdown(total_cost) if total_cost else (0, 0)
+        details = (f"Confirmed Don's Rental booking {ref}.\n"
+                   f"Vehicle: {vehicle}\nRenter: {req.customerName}\n"
+                   f"Pick-up: {req.pickupDate} {req.pickupTime or '09:00'} (Barbados time) — {location}\n"
+                   f"Return: {req.returnDate} {req.returnTime or '17:00'} (Barbados time) — "
+                   f"{req.dropoffLocation or location}\n"
+                   + (f"Total: Bds${total_cost:.2f} · You receive (85%): Bds${payout:.2f}\n" if total_cost else "")
+                   + f"Owner dashboard: {SITE_URL}/owner")
+    else:
+        title = f"Don's Rental pick-up — {vehicle} ({ref})"
+        details = (f"Confirmed Don's Rental booking {ref}.\n"
+                   f"Vehicle: {vehicle}\n"
+                   f"Pick-up: {req.pickupDate} {req.pickupTime or '09:00'} (Barbados time) — {location}\n"
+                   f"Return: {req.returnDate} {req.returnTime or '17:00'} (Barbados time) — "
+                   f"{req.dropoffLocation or location}\n"
+                   + (f"Total due at pick-up: Bds${total_cost:.2f}\n" if total_cost else "")
+                   + f"{COMPANY_NAME} · {COMPANY_PHONE}")
+    fmt = '%Y%m%dT%H%M%SZ'
+    lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Don\'s Rental//Booking//EN',
+        'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+        f"UID:{ref}-{audience}@rentals.onlineverywhere.com",
+        f"DTSTAMP:{datetime.utcnow().strftime(fmt)}",
+        f"DTSTART:{start_utc.strftime(fmt)}",
+        f"DTEND:{end_utc.strftime(fmt)}",
+        f"SUMMARY:{_ics_escape(title)}",
+        f"DESCRIPTION:{_ics_escape(details)}",
+        f"LOCATION:{_ics_escape(location)}",
+        'STATUS:CONFIRMED',
+        'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY',
+        f"DESCRIPTION:{_ics_escape(title)}", 'END:VALARM',
+        'END:VEVENT', 'END:VCALENDAR',
+    ]
+    ics = '\r\n'.join(_ics_fold(l) for l in lines) + '\r\n'
+    from urllib.parse import urlencode
+    google_url = 'https://calendar.google.com/calendar/render?' + urlencode({
+        'action': 'TEMPLATE', 'text': title,
+        'dates': f"{start_utc.strftime(fmt)}/{end_utc.strftime(fmt)}",
+        'details': details, 'location': location, 'ctz': 'America/Barbados',
+    })
+    return ics, google_url
+
+def _calendar_attachment(req, ref, audience, total_cost):
+    ics, google_url = _calendar_invite(req, ref, audience, total_cost)
+    attachments = [(f"dons-rental-{ref}.ics", ics, 'text/calendar')] if ics else None
+    return attachments, google_url
+
 def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float) -> bool:
     """Send booking confirmation email to customer."""
     days = _calculate_days(req.pickupDate, req.returnDate, req.pickupTime, req.returnTime)
+    cal_attachments, google_cal_url = _calendar_attachment(req, ref, 'customer', total_cost)
     subject = f"Booking Confirmation — {COMPANY_NAME} (Ref: {ref})"
     html_body = f"""<!DOCTYPE html>
 <html lang="en">
@@ -588,7 +704,7 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
         {_email_logo_html(52)}
       </td>
       <td style="text-align:right;vertical-align:middle;">
-        <span style="font-size:12px;color:#FFCC00;text-transform:uppercase;letter-spacing:2px;font-weight:600;">Car Rental</span>
+        
       </td>
     </tr></table>
   </td></tr>
@@ -690,6 +806,20 @@ def _send_customer_confirmation(req: BookingRequest, ref: str, total_cost: float
     </table>
   </td></tr>
 
+  <!-- Add to Calendar -->
+  <tr><td style="padding:0 40px 24px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #2d2d2d;">
+      <tr><td style="background:#1a1a1a;padding:12px 20px;">
+        <span style="color:#FFCC00;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">Add to Your Calendar</span>
+      </td></tr>
+      <tr><td style="padding:20px;text-align:center;">
+        <p style="margin:0 0 12px;font-size:14px;color:#5c5c5c;line-height:1.5;">Save your pick-up and return (Barbados time) to your own calendar. The calendar file is also attached to this email.</p>
+        <a href="{_escape_html(google_cal_url)}" style="display:inline-block;background:#FFCC00;border:2px solid #1a1a1a;color:#1a1a1a;padding:12px 28px;font-weight:800;text-decoration:none;">Add to Google Calendar</a>
+        <p style="margin:12px 0 0;font-size:12px;color:#999;">Apple / Outlook: open the attached .ics file</p>
+      </td></tr>
+    </table>
+  </td></tr>
+
   <!-- Pay Online -->
   <tr><td style="padding:0 40px 24px;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #2d2d2d;">
@@ -737,9 +867,13 @@ Payment: Pay when you pick up the vehicle. We accept cash and card.
 
 Licence: {req.licenseNumber} (exp {req.licenseExpiry}) \u2022 {req.licenseIssuer}
 
-{COMPANY_NAME} \u2022 {COMPANY_PHONE} \u2022 {MAIL_FROM}"""
+{COMPANY_NAME} \u2022 {COMPANY_PHONE} \u2022 {MAIL_FROM}
 
-    return _send_gmail(req.customerEmail, subject, html_body, text_body)
+Add to your calendar: {google_cal_url}
+(A calendar .ics file is also attached — open it for Apple/Outlook.)"""
+
+    return _send_gmail(req.customerEmail, subject, html_body, text_body,
+                       attachments=cal_attachments)
 
 
 def _send_owner_notification(req: BookingRequest, ref: str, total_cost: float) -> bool:
@@ -762,7 +896,14 @@ Licence: {req.licenseNumber} (exp {req.licenseExpiry})
 
 View in sheet: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"""
 
-    return _send_gmail(OWNER_EMAIL, subject, _branded_email_html(_escape_html(text_body).replace(chr(10), "<br>")), text_body)
+    cal_attachments, google_cal_url = _calendar_attachment(req, ref, 'owner', total_cost)
+    if google_cal_url:
+        text_body += f"\n\nAdd to your calendar: {google_cal_url}\n(A calendar .ics file is also attached.)"
+    html_body = _branded_email_html(
+        _escape_html(text_body).replace(chr(10), "<br>")
+        + (f'<p><a href="{_escape_html(google_cal_url)}">Add to Google Calendar</a></p>' if google_cal_url else ''))
+    return _send_gmail(OWNER_EMAIL, subject, html_body, text_body,
+                       attachments=cal_attachments)
 
 
 def _send_booking_emails(req: BookingRequest, ref: str, total_cost: float) -> None:
@@ -3130,7 +3271,8 @@ def _req_from_row(b: dict) -> BookingRequest:
         returnTime=b.get('returnTime','17:00'), licenseNumber=b.get('licenseNumber',''),
         licenseExpiry=b.get('licenseExpiry',''), licenseIssuer=b.get('licenseIssuer',''),
         licenseClass=b.get('licenseClass',''), dateOfBirth=b.get('dateOfBirth',''),
-        dropoffLocation=b.get('dropoffLocation',''), totalDays=int(float(b.get('totalDays') or 1)),
+        dropoffLocation=b.get('dropoffLocation',''), pickupLocation=b.get('pickupLocation',''),
+        vehicleName=b.get('vehicleName',''), totalDays=int(float(b.get('totalDays') or 1)),
         totalCost=float(b.get('totalCost') or 0), licensePhotoUrl=b.get('licensePhotoUrl',''))
 
 def _age_at(date_of_birth: str, on_date: str) -> Optional[int]:
@@ -3222,18 +3364,63 @@ def _send_lead_emails(req, ref, total_cost, owner_email, expires, window_h, vehi
         _send_gmail(req.customerEmail, f"Request received {ref} — confirmation within {window_h} hours",
                     _branded_email_html(body.replace(chr(10), "<br>")), body)
 
-def _notify_renter_decision(b: dict, accepted: bool):
+def _notify_renter_decision(b: dict, accepted: bool) -> bool:
+    """Email the renter the owner decision; return/log the send result.
+
+    Accept sends the full booking confirmation (secondary email after the
+    initial request-received notice). The result is surfaced to the caller
+    and logged so a failed send is never silent.
+    """
     email = b.get('customerEmail','')
-    if not email:
-        return
     ref = b.get('bookingId','')
+    if not email:
+        logger.error("Lead %s decision email skipped: no customerEmail on booking row", ref)
+        return False
     if accepted:
-        _send_customer_confirmation(_req_from_row(b), ref, float(b.get('totalCost') or 0))
+        sent = _send_customer_confirmation(_req_from_row(b), ref, float(b.get('totalCost') or 0))
     else:
         body = (f"Hi {b.get('customerName','')},\n\nSorry — the owner could not confirm request {ref}, "
                 f"so it has not been booked and the hold on your dates is released. "
                 f"Please choose another car or dates at {SITE_URL}/book\n\nDon's Rental")
-        _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
+        sent = _send_gmail(email, f"Request {ref} not confirmed", _branded_email_html(body.replace(chr(10), "<br>")), body)
+    logger.info("Lead %s renter decision email accepted=%s sent=%s", ref, accepted, sent)
+    if not sent:
+        logger.error("Lead %s renter decision email FAILED accepted=%s", ref, accepted)
+    return bool(sent)
+
+def _notify_owner_decision(lead: dict, b: dict, accepted: bool) -> bool:
+    """Secondary confirmation to the owner after they accept/decline."""
+    email = str(lead.get('ownerEmail','') or '').strip()
+    ref = lead.get('leadId','') or b.get('bookingId','')
+    if not email:
+        logger.error("Lead %s owner decision email skipped: no ownerEmail", ref)
+        return False
+    total = float(b.get('totalCost') or 0)
+    commission, payout = _owner_payout_breakdown(total)
+    if accepted:
+        subject = f"Booking confirmed {ref} — your car is booked"
+        body = (f"Hi,\n\nYou accepted request {ref} and the booking is now confirmed.\n\n"
+                f"Renter: {b.get('customerName','')}\n"
+                f"Rental: {b.get('pickupDate','')} {b.get('pickupTime','')} to {b.get('returnDate','')} {b.get('returnTime','')}\n"
+                f"Total: Bds${total:.0f} · Don's Rental commission (15%): Bds${commission:.0f} · You receive (85%): Bds${payout:.0f}\n\n"
+                f"The customer has been sent their booking confirmation and the dates are on the calendar. "
+                f"See the full booking in your owner dashboard: {SITE_URL}/owner\n\nDon's Rental")
+    else:
+        subject = f"Request {ref} declined"
+        body = (f"Hi,\n\nYou declined request {ref}. The hold on those dates is released and the customer has been notified.\n\n"
+                f"Owner dashboard: {SITE_URL}/owner\n\nDon's Rental")
+    cal_attachments, google_cal_url = (None, '')
+    if accepted:
+        cal_attachments, google_cal_url = _calendar_attachment(_req_from_row(b), ref, 'owner', total)
+        if google_cal_url:
+            body += (f"\n\nAdd this booking to your own calendar: {google_cal_url}"
+                     f"\n(A calendar .ics file is also attached — open it for Apple/Outlook.)")
+    html_body = _branded_email_html(
+        _escape_html(body).replace(chr(10), "<br>")
+        + (f'<p><a href="{_escape_html(google_cal_url)}">Add to Google Calendar</a></p>' if google_cal_url else ''))
+    sent = _send_gmail(email, subject, html_body, body, attachments=cal_attachments)
+    logger.info("Lead %s owner decision email accepted=%s sent=%s", ref, accepted, sent)
+    return bool(sent)
 
 def _decide_lead(lead: dict, action: str) -> dict:
     """Accept/decline/expire a pending lead. Caller checks authorisation."""
@@ -3247,9 +3434,10 @@ def _decide_lead(lead: dict, action: str) -> dict:
     _set_booking_status(ref, 'Confirmed' if action == 'accept' else status)
     if action == 'accept' and b:
         _add_to_calendar(_req_from_row(b), ref)
-    if b:
-        _notify_renter_decision(b, action == 'accept')
-    return {'success': True, 'leadId': ref, 'status': status}
+    renter_sent = _notify_renter_decision(b, action == 'accept') if b else False
+    owner_sent = _notify_owner_decision(lead, b, action == 'accept') if action in ('accept','decline') else False
+    return {'success': True, 'leadId': ref, 'status': status,
+            'renterEmailSent': renter_sent, 'ownerEmailSent': owner_sent}
 
 _LAST_LEAD_SWEEP = [0.0]
 
@@ -3359,6 +3547,25 @@ def _owner_car_view(o: dict) -> dict:
             'available': available, 'onSite': bool(flags['verified'] and flags['showOnSite'] and available and not _is_test_marked(o)),
             'photos': o.get('photos', [])}
 
+def _owner_booking_view(b: dict) -> dict:
+    """Full booking card for the authenticated owner of that vehicle only.
+
+    Devon directed owners see the same booking detail as the admin
+    dashboard, licence included, for bookings on their own car.
+    """
+    row = {k: b.get(k, '') for k in
+        ('bookingId', 'vehicleId', 'vehicleName', 'customerName', 'customerEmail',
+         'customerPhone', 'customerAddress', 'pickupDate', 'pickupTime',
+         'returnDate', 'returnTime', 'pickupLocation', 'dropoffLocation',
+         'licenseNumber', 'licenseExpiry', 'licenseIssuer', 'licenseClass',
+         'paymentMethod', 'totalCost', 'totalDays', 'status', 'created')}
+    row['ageAtPickup'] = _age_at(b.get('dateOfBirth', ''), b.get('pickupDate', ''))
+    row['licensePhotoUrl'] = _fresh_license_photo_url(
+        b.get('licensePhotoUrl') or b.get('licensephotourl') or '')
+    row.update(_owner_payout_fields(float(b.get('totalCost') or 0)))
+    row['statusLabel'] = lead_status_label(row.get('status', ''))
+    return row
+
 @app.get("/api/owner/me")
 async def owner_me(request: Request):
     email = _require_owner(request)
@@ -3370,22 +3577,26 @@ async def owner_me(request: Request):
         if lead.get('vehicleId') not in vehicle_ids:
             continue
         b = _booking_row(lead.get('leadId','')) or {}
-        leads.append({'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
-                      'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')), 'expiresAt': lead.get('expiresAt'),
-                      'urgent': _truthy(lead.get('urgent')),
-                      'customerName': b.get('customerName',''), 'pickupDate': b.get('pickupDate',''),
-                      'pickupTime': b.get('pickupTime',''), 'returnDate': b.get('returnDate',''),
-                      'returnTime': b.get('returnTime',''), 'totalCost': b.get('totalCost',''),
-                      'totalDays': b.get('totalDays','')})
+        view = _owner_booking_view(b) if b else {}
+        leads.append({**view,
+                      'leadId': lead.get('leadId'), 'vehicleId': lead.get('vehicleId'),
+                      'status': lead.get('status'), 'statusLabel': lead_status_label(lead.get('status','')),
+                      'expiresAt': lead.get('expiresAt'), 'urgent': _truthy(lead.get('urgent'))})
     for b in _fetch_bookings_from_sheet():
         if b.get('vehicleId') in vehicle_ids and str(b.get('status','')).lower() == 'confirmed':
-            row = {k: b.get(k,'') for k in
-                ('bookingId','vehicleId','vehicleName','customerName','pickupDate','pickupTime',
-                 'returnDate','returnTime','totalCost','totalDays','status')}
-            row.update(_owner_payout_fields(float(b.get('totalCost') or 0)))
-            row['statusLabel'] = lead_status_label(row.get('status',''))
-            bookings.append(row)
-    return {'email': email, 'cars': cars, 'leads': leads[::-1], 'bookings': bookings[::-1]}
+            bookings.append(_owner_booking_view(b))
+    today = date.today().isoformat()
+    totals = {
+        'bookingCount': len(bookings),
+        'totalRevenue': round(sum(float(b.get('totalCost') or 0) for b in bookings), 2),
+        'totalCommission': round(sum(float(b.get('commission') or 0) for b in bookings), 2),
+        'totalPayout': round(sum(float(b.get('ownerPayout') or 0) for b in bookings), 2),
+        'upcoming': sum(1 for b in bookings if str(b.get('returnDate') or '') >= today),
+        'pendingLeads': sum(1 for l in leads if l.get('status') == 'Pending'),
+    }
+    totals['past'] = totals['bookingCount'] - totals['upcoming']
+    return {'email': email, 'cars': cars, 'leads': leads[::-1],
+            'bookings': bookings[::-1], 'totals': totals}
 
 class OwnerAvailabilityRequest(BaseModel):
     available: bool

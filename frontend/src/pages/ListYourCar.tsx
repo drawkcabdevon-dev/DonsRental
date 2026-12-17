@@ -181,6 +181,22 @@ export function ListYourCar() {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Container height follows the current panel so shorter panels
+  // do not leave dead space under them (Devon, 2026-12-16).
+  useEffect(() => {
+    const el = hscrollRef.current;
+    if (!el) return;
+    const sync = () => {
+      const panel = el.children[panelIndex] as HTMLElement | undefined;
+      if (panel) el.style.height = `${panel.offsetHeight}px`;
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    const ro = new ResizeObserver(sync);
+    if (el.children[panelIndex]) ro.observe(el.children[panelIndex] as HTMLElement);
+    return () => { window.removeEventListener('resize', sync); ro.disconnect(); };
+  }, [panelIndex]);
+
   const pauseCarousel = () => {
     hscrollPausedUntil.current = Date.now() + 10000;
   };

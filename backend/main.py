@@ -1212,12 +1212,15 @@ async def _deterministic_chat_reply(message: str):
                         f"24-hour periods = {days} day{'s' if days != 1 else ''} × "
                         f"Bds$120 = Bds${days * 120} total. Tap Book to reserve it.")
             return (f"Yes — our Suzuki Swift is available {span} at "
-                    f"Bds$120/day. One-day rentals are fine; I can only quote "
+                    f"Bds$120/day. We recommend a 2-day minimum, but 1-day "
+                    "bookings are welcome; I can only quote "
                     f"the days and total once I have your exact pick-up and "
                     f"return times, because rental days count in 24-hour "
                     f"periods. What times were you thinking?")
         return (f"Sorry — our Suzuki Swift is already booked for part of {span}. "
-                f"Try different dates and I'll check again straight away.")
+                f"Other listed vehicles may be free for those dates — "
+                f"check the Fleet section on our homepage, or try different "
+                f"dates and I'll check the Swift again straight away.")
     if re.search(r"\binsurance\b", low):
         return ("Yes — basic insurance is included in the Bds$120/day rate for "
                 "our Suzuki Swift. An excess may apply if there is damage or theft.")
@@ -1227,11 +1230,13 @@ async def _deterministic_chat_reply(message: str):
                 "time. Tell me those dates and times and I'll show the calculation.")
     if re.search(r"\b(tell me about|about the car|what car|which car)\b", low):
         return ("Our car is a Suzuki Swift — automatic, air-conditioned, seats five — "
-                "at Bds$120/day. Tell me your pick-up and return dates and times "
+                "at Bds$120/day. We recommend a 2-day minimum, but 1-day bookings "
+                "are welcome. Tell me your pick-up and return dates and times "
                 "and I'll check availability and show the total calculation.")
     if re.search(r"\b(cars?|vehicles?|fleet|daily rate|rate|price|cost per day)\b", low) \
             and not re.search(r"my name|licen[cs]e|phone|email", low):
-        return ("We have one car: a Suzuki Swift at Bds$120/day. "
+        return ("We have one car: a Suzuki Swift at Bds$120/day. We recommend "
+                "a 2-day minimum, but 1-day bookings are welcome. "
                 "Tell me your pick-up and return dates and I'll check availability.")
     return None
 

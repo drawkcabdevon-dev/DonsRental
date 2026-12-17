@@ -308,7 +308,7 @@ function parseAgentResponse(text: string) {
   return { clean, suggestions, availableDates: dates };
 }
 
-const INITIAL_GREETING = "Hi! I'm Don's Rental booking assistant. I can help you book a car in Barbados. What dates do you need a car for?";
+const INITIAL_GREETING = "Hi! I'm Don's Rental booking assistant. Our Suzuki Swift is Bds$120/day — we recommend a 2-day minimum, but 1-day bookings are welcome too. What pick-up and return dates and times do you need? (e.g. Dec 20 at 9am to Dec 22 at 9am)";
 const INITIAL_SUGGESTIONS = [
   "Book the Suzuki Swift",
   "What's the daily rate?",
@@ -375,11 +375,22 @@ export function ChatWidget() {
   }, []);
 
   const handleDates = async (dates: string[], reply: (c: string, s?: string[]) => void) => {
-    if (dates.length < 1) { setStage('dates'); reply('What are your pick-up and return dates? One-day rentals are fine — a single date works too (e.g. Dec 20, or Dec 20 to Dec 21)', ['Start over']); return; }
+    if (dates.length < 1) { setStage('dates'); reply('What are your pick-up and return dates and times? We recommend a 2-day minimum, but 1-day bookings are welcome (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Start over']); return; }
     const [pickupDate, returnDate = pickupDate] = dates;
     if (returnDate < pickupDate) { reply('Your return date is before pick-up — could you check those dates?'); return; }
     const { available } = await api.checkAvailability(pickupDate, returnDate, 'v1');
-    if (!available) { setStage('dates'); reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}. What other dates work?`, ['Start over']); return; }
+    if (!available) {
+      setStage('dates');
+      let others = '';
+      try {
+        const fleet = await api.getVehicles();
+        const checks = await Promise.all(fleet.filter(v => v.id !== 'v1').map(async v => ({ v, ok: (await api.checkAvailability(pickupDate, returnDate, v.id)).available })));
+        const free = checks.filter(c => c.ok).map(c => `${c.v.name} at Bds$${c.v.rate}/day`);
+        if (free.length) others = ` Other listed vehicles free for those dates: ${free.join(', ')} — see the Fleet section on our homepage to book one.`;
+      } catch { /* lead-gen suggestion is best-effort */ }
+      reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}.${others} What other dates work for the Swift?`, ['Start over']);
+      return;
+    }
     setDraft({ ...draft, pickupDate, returnDate }); setStage('times');
     reply(`Good news — the Suzuki Swift is available ${pickupDate} to ${returnDate} at Bds$120/day. What pick-up and return times? (e.g. 9am and 5pm, or "same" for those)`, ['9am and 5pm', 'Start over']);
   };
@@ -390,7 +401,7 @@ export function ChatWidget() {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: msg, timestamp: new Date() }]);
     setIsLoading(true);
-    const staged = stage !== 'idle' || /^(start over|restart)$/i.test(msg) || (/book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg));
+    const staged = stage !== 'idle' || /insurance|weekend|weekly|special|package|discount|tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg) || /^(start over|restart)$/i.test(msg) || (/book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg));
     const reply = (content: string, suggestions: string[] = []) =>
       setMessages(prev => [...prev, { role: 'assistant', content, timestamp: new Date(), suggestions }]);
     try {
@@ -405,13 +416,13 @@ export function ChatWidget() {
         reply('We quote our Suzuki Swift at the standard Bds$120/day, counted in 24-hour periods from your exact pick-up time to your exact return time. Tell me those dates and times and I\'ll show the calculation.', INITIAL_SUGGESTIONS); return;
       }
       if (stage === 'idle' && /tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg)) {
-        reply('Our car is a Suzuki Swift — automatic, air-conditioned, seats five — at Bds$120/day. What pick-up and return dates and times do you need?', ['Book the Suzuki Swift', 'Start over']); return;
+        reply('Our car is a Suzuki Swift — automatic, air-conditioned, seats five — at Bds$120/day. We recommend a 2-day minimum, but 1-day bookings are welcome. What pick-up and return dates and times do you need? (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Book the Suzuki Swift', 'Start over']); return;
       }
       if (stage === 'idle' && /book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg)) {
         const dates = parseChatDates(msg);
         if (dates.length >= 1) { await handleDates(dates, reply); return; }
         setStage('dates');
-        reply('Our Suzuki Swift is Bds$120/day, and one-day rentals are fine. What are your pick-up and return dates? (e.g. Dec 20, or Dec 20 to Dec 21)', ['Start over']);
+        reply('Our Suzuki Swift is Bds$120/day — we recommend a 2-day minimum, but 1-day bookings are welcome. What are your pick-up and return dates and times? (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Start over']);
         return;
       }
       if (stage === 'dates') { await handleDates(parseChatDates(msg), reply); return; }
@@ -421,7 +432,9 @@ export function ChatWidget() {
           .filter(t => Number(t.slice(0,2)) < 24);
         const next = { ...draft, pickupTime: times[0] || draft.pickupTime, returnTime: times[1] || draft.returnTime };
         setDraft(next); setStage('location');
-        reply(`Pick-up ${next.pickupTime}, return ${next.returnTime}. Where should we meet you for pick-up?`, ['Airport', 'Bridgetown', 'Start over']);
+        const qDays = rentalDays(draft.pickupDate, draft.returnDate, next.pickupTime, next.returnTime);
+        const qHours = (new Date(`${draft.returnDate}T${next.returnTime}`).getTime() - new Date(`${draft.pickupDate}T${next.pickupTime}`).getTime()) / 3600000;
+        reply(`Pick-up ${draft.pickupDate} ${next.pickupTime}, return ${draft.returnDate} ${next.returnTime}. That's ${qHours} hours ÷ 24 = ${qDays} day(s) × Bds$120 = Bds$${qDays * 120} total. Where should we meet you for pick-up?`, ['Airport', 'Bridgetown', 'Start over']);
         return;
       }
       if (stage === 'location') {

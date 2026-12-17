@@ -627,7 +627,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               {/* Sample Barbados licence (Devon-supplied) inside the
                   upload frame, mirroring the booking flow's upload step. */}
               <div style={{ padding: 'var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 340 }}>
-                <img src="/barbados-licence-sample.svg" alt="Sample Barbados driving licence" width={394} height={507} loading="lazy" style={{ width: 170, height: 'auto', display: 'block', margin: '0 auto var(--space-5)', borderRadius: 10, transform: 'rotate(-2deg)', boxShadow: '0 16px 36px rgba(0,0,0,0.5)' }} />
+                <img src={`${import.meta.env.BASE_URL}barbados-licence-sample.svg`} alt="Sample Barbados driving licence" width={394} height={507} loading="lazy" style={{ width: 170, height: 'auto', display: 'block', margin: '0 auto var(--space-5)', borderRadius: 10, transform: 'rotate(-2deg)', boxShadow: '0 16px 36px rgba(0,0,0,0.5)' }} />
                 <Icons.camera style={{ width: 36, height: 36, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-3)' }} />
                 <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 800, color: 'var(--color-white)', textTransform: 'uppercase' }}>Tap to upload or take photo</div>
                 <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginTop: 'var(--space-2)' }}>Your Barbados driver's licence</div>

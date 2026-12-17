@@ -1196,13 +1196,13 @@ async def _deterministic_chat_reply(message: str):
             _check_availability_sync,
             CheckAvailabilityRequest(pickupDate=pickup.isoformat(),
                                      returnDate=ret.isoformat(), vehicleId="v1"))
-        days = _calculate_days(pickup.isoformat(), ret.isoformat())
         span = f"{pickup:%d %b %Y} to {ret:%d %b %Y}"
         if result.get("available"):
-            return (f"Yes — our Suzuki Swift is available {span}. "
-                    f"That's {days} day{'s' if days != 1 else ''} at Bds$120/day, "
-                    f"Bds${days * 120} total. Tap Book to reserve it, or tell me "
-                    f"your pick-up time and location and I'll help you continue.")
+            return (f"Yes — our Suzuki Swift is available {span} at "
+                    f"Bds$120/day. One-day rentals are fine; the total "
+                    f"depends on your pick-up and return times. Tap Book "
+                    f"to reserve it, or tell me your pick-up time and "
+                    f"location and I'll help you continue.")
         return (f"Sorry — our Suzuki Swift is already booked for part of {span}. "
                 f"Try different dates and I'll check again straight away.")
     if re.search(r"\b(cars?|vehicles?|fleet|daily rate|rate|price|cost per day)\b", low) \

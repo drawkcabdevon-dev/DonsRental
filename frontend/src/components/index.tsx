@@ -375,14 +375,13 @@ export function ChatWidget() {
   }, []);
 
   const handleDates = async (dates: string[], reply: (c: string, s?: string[]) => void) => {
-    if (dates.length < 2) { setStage('dates'); reply('What are your pick-up and return dates? (e.g. Dec 20 to Dec 22)', ['Start over']); return; }
-    const [pickupDate, returnDate] = dates;
+    if (dates.length < 1) { setStage('dates'); reply('What are your pick-up and return dates? One-day rentals are fine — a single date works too (e.g. Dec 20, or Dec 20 to Dec 21)', ['Start over']); return; }
+    const [pickupDate, returnDate = pickupDate] = dates;
     if (returnDate < pickupDate) { reply('Your return date is before pick-up — could you check those dates?'); return; }
     const { available } = await api.checkAvailability(pickupDate, returnDate, 'v1');
     if (!available) { setStage('dates'); reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}. What other dates work?`, ['Start over']); return; }
     setDraft({ ...draft, pickupDate, returnDate }); setStage('times');
-    const days = rentalDays(pickupDate, returnDate, '09:00', '17:00');
-    reply(`Good news — the Suzuki Swift is available ${pickupDate} to ${returnDate} (${days} day(s), Bds$${days * 120} at Bds$120/day). What pick-up and return times? (e.g. 9am and 5pm, or "same" for those)`, ['9am and 5pm', 'Start over']);
+    reply(`Good news — the Suzuki Swift is available ${pickupDate} to ${returnDate} at Bds$120/day. What pick-up and return times? (e.g. 9am and 5pm, or "same" for those)`, ['9am and 5pm', 'Start over']);
   };
 
   const sendMessage = async (text?: string) => {
@@ -401,9 +400,9 @@ export function ChatWidget() {
       }
       if (stage === 'idle' && /book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg)) {
         const dates = parseChatDates(msg);
-        if (dates.length === 2) { await handleDates(dates, reply); return; }
+        if (dates.length >= 1) { await handleDates(dates, reply); return; }
         setStage('dates');
-        reply('Our Suzuki Swift is Bds$120/day. What are your pick-up and return dates? (e.g. Dec 20 to Dec 22)', ['Start over']);
+        reply('Our Suzuki Swift is Bds$120/day, and one-day rentals are fine. What are your pick-up and return dates? (e.g. Dec 20, or Dec 20 to Dec 21)', ['Start over']);
         return;
       }
       if (stage === 'dates') { await handleDates(parseChatDates(msg), reply); return; }

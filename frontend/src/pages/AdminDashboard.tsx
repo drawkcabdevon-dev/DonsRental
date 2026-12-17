@@ -49,6 +49,8 @@ export function AdminDashboard() {
   const [toggling, setToggling] = useState<string|null>(null);
   const [rateDrafts, setRateDrafts] = useState<Record<string,string>>({});
   const [savingRate, setSavingRate] = useState<string|null>(null);
+  const [deletingInquiry, setDeletingInquiry] = useState<string|null>(null);
+  const [confirmDeleteInquiry, setConfirmDeleteInquiry] = useState<string|null>(null);
   const [adminTab, setAdminTab] = useState<'bookings'|'inquiries'>('bookings');
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const googleInitRef = useRef(false);
@@ -167,6 +169,7 @@ export function AdminDashboard() {
   useEffect(()=>{ if(authenticated) fetchInquiries(); },[authenticated]);
   const setInquiryToggles = async (id:string, patch:{verified?:boolean; showOnSite?:boolean}) => { setToggling(id); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/toggles`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify(patch)}); if(!r.ok) throw new Error(); const d=await r.json(); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,status:d.status,verified:d.verified,showOnSite:d.showOnSite,onSite:d.onSite,blockedReasons:d.blockedReasons}:x)); } catch { setError('Failed to update inquiry toggles'); } finally { setToggling(null); } };
   const saveInquiryRate = async (id:string) => { const rate=Number(rateDrafts[id]); if(!Number.isFinite(rate)||rate<=0){ setError('Daily rate must be more than Bds$0'); return; } setSavingRate(id); setError(''); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}/rate`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({dailyRate:rate})}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed to save rate'); setInquiries(prev=>prev.map(x=>x.inquiryId===id?{...x,dailyRate:String(d.dailyRate)}:x)); setRateDrafts(prev=>{const n={...prev}; delete n[id]; return n;}); } catch(e) { setError(e instanceof Error?e.message:'Failed to save rate'); } finally { setSavingRate(null); } };
+  const deleteInquiry = async (id:string) => { setDeletingInquiry(id); setError(''); try { const r=await fetch(`${API_BASE}/admin/owner-inquiries/${id}`,{method:'DELETE',credentials:'include'}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed to delete owner inquiry'); setInquiries(prev=>prev.filter(x=>x.inquiryId!==id)); setConfirmDeleteInquiry(null); } catch(e) { setError(e instanceof Error?e.message:'Failed to delete owner inquiry'); } finally { setDeletingInquiry(null); } };
   // Check for existing session on mount, then load bookings if valid
   useEffect(() => {
     const checkSession = async () => {
@@ -417,6 +420,23 @@ export function AdminDashboard() {
                     <span style={{position:'absolute',top:2,left:on?26:2,width:20,height:20,borderRadius:'50%',backgroundColor:'var(--color-surface)',border:'2px solid var(--color-charcoal)',transition:'left .15s'}} />
                   </span>
                 </button>))}
+                {confirmDeleteInquiry===q.inquiryId ? (
+                  <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'flex-end'}}>
+                    <button type="button" disabled={deletingInquiry===q.inquiryId} onClick={()=>deleteInquiry(q.inquiryId)}
+                      style={{padding:'6px 14px',fontFamily:'inherit',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-extrabold)',textTransform:'uppercase',border:'2px solid var(--color-charcoal)',backgroundColor:'#c0392b',color:'#fff',cursor:'pointer',opacity:deletingInquiry===q.inquiryId?0.5:1}}>
+                      {deletingInquiry===q.inquiryId?'Deleting…':'Confirm delete'}
+                    </button>
+                    <button type="button" disabled={deletingInquiry===q.inquiryId} onClick={()=>setConfirmDeleteInquiry(null)}
+                      style={{padding:'6px 14px',fontFamily:'inherit',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-extrabold)',textTransform:'uppercase',border:'2px solid var(--color-charcoal)',backgroundColor:'var(--color-surface)',cursor:'pointer'}}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={()=>setConfirmDeleteInquiry(q.inquiryId)} aria-label={`Delete owner inquiry ${q.inquiryId}`}
+                    style={{display:'inline-flex',alignItems:'center',gap:6,padding:'6px 14px',fontFamily:'inherit',fontSize:'var(--font-size-xs)',fontWeight:'var(--font-weight-extrabold)',textTransform:'uppercase',border:'2px solid #c0392b',backgroundColor:'var(--color-surface)',color:'#c0392b',cursor:'pointer'}}>
+                    <Trash2 size={14} /> Delete
+                  </button>
+                )}
               </div>
             </div>);})}
         </div>

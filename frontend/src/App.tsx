@@ -762,7 +762,9 @@ function App() {
             />
           } />
           <Route path="/book" element={
-            <div className="booking-page">
+            <div className="booking-modal-overlay" role="dialog" aria-modal="true" aria-label="Book your rental">
+            <div className="booking-page booking-modal-sheet">
+              <button type="button" className="booking-modal-close" aria-label="Close booking" onClick={() => navigate('/')}>✕</button>
               <Link to="/" className="booking-back-link">
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Don's Rental
               </Link>
@@ -1241,6 +1243,7 @@ function App() {
             </Button>
           </div>
         )}
+            </div>
             </div>
           } />
           <Route path="/how-it-works" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />

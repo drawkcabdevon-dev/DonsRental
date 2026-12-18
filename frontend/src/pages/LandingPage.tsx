@@ -713,10 +713,10 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           >
             <motion.div
               className="profile-modal"
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              initial={{ opacity: 0, scale: 0.92, y: 36 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, scale: 0.96, y: -24 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
             >
               <button className="profile-modal-close" onClick={() => setShowProfileModal(false)} aria-label="Close">✕</button>
@@ -732,7 +732,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               </ul>
               <div className="profile-modal-actions">
                 <div id="landing-google-signin" style={{ width: '100%' }}></div>
-                <button className="profile-modal-skip" onClick={() => { setShowProfileModal(false); onBookNow(); }}>
+                <button className="profile-modal-skip" onClick={() => { setShowProfileModal(false); window.setTimeout(onBookNow, 280); }}>
                   Continue as guest →
                 </button>
               </div>

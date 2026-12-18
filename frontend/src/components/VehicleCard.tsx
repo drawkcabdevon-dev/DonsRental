@@ -121,9 +121,9 @@ interface PricingBreakdownProps {
 }
 
 export const PRICING_PACKAGES: PricingPackage[] = [
-  { id: '2day', label: '2-Day Rental', days: 2, totalCost: 240, dailyRate: 120, description: '2 days at the standard daily rate — no package saving' },
-  { id: '5day', label: 'Island Explorer', days: 5, totalCost: 460, dailyRate: 92, description: '5 days — explore the whole island at your own pace' },
-  { id: '7day', label: '7-Day Rental', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days for a full week. Note: the 5-day package is slightly cheaper per day.' },
+  { id: '2day', label: '2-Day Rental', days: 2, totalCost: 240, dailyRate: 120, description: '2 days at Bds$120/day' },
+  { id: '5day', label: '5-Day Rental', days: 5, totalCost: 460, dailyRate: 92, description: '5 days at the package price' },
+  { id: '7day', label: '7-Day Rental', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days at the package price' },
 ];
 
 interface PricingPackagesProps {
@@ -165,16 +165,15 @@ export function PricingPackages({ packages, selectedId, onSelect, currentDays, c
               aria-label={`${pkg.label} - ${pkg.days} days, Bds$${pkg.totalCost} total`}
               style={{ padding: 'var(--space-4)', textAlign: 'center' }}
             >
-              {pkg.totalCost < pkg.days * 120 && <p className="text-xs font-extrabold text-uppercase mb-sm" style={{ background: 'var(--color-yellow)', color: 'var(--color-black)', display: 'inline-block', padding: '2px 8px' }}>{pkg.id === '5day' ? 'Best value · ' : ''}Save Bds${pkg.days * 120 - pkg.totalCost}</p>}
+              {pkg.totalCost < pkg.days * 120 && <p className="text-xs font-extrabold text-uppercase mb-sm" style={{ background: 'var(--color-yellow)', color: 'var(--color-black)', display: 'inline-block', padding: '2px 8px' }}>Save Bds${pkg.days * 120 - pkg.totalCost}</p>}
               <p className="text-sm font-bold text-uppercase mb-sm" style={{ letterSpacing: '0.05em' }}>{pkg.label}</p>
               <p className="text-3xl font-extrabold text-bau-yellow-accessible mb-sm">Bds${pkg.totalCost}</p>
               <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate.toFixed(2)}/day &middot; {pkg.days} days</p><p className="text-xs font-semibold mb-md">{currentDays ? 'Tap to set your return date to this duration' : 'Tap to select this duration, then choose dates'}</p>
               {currentDays !== undefined && currentCost !== undefined && (
                 <p className="text-xs font-semibold mb-md">
                   {pkg.days === currentDays
-                    ? 'Matches your current trip'
+                    ? `Matches your current trip — Bds$${pkg.totalCost}`
                     : `${pkg.days > currentDays ? `+${pkg.days - currentDays}` : pkg.days - currentDays} day${Math.abs(pkg.days - currentDays) === 1 ? '' : 's'} vs your trip · ${pkg.totalCost >= currentCost ? `Bds$${pkg.totalCost - currentCost} more` : `saves Bds$${currentCost - pkg.totalCost}`} overall`}
-                  {pkg.totalCost < pkg.days * 120 ? ` · saves Bds$${pkg.days * 120 - pkg.totalCost} vs standard rate` : ''}
                 </p>
               )}
               <p className="text-xs text-bau-gray">{pkg.description}</p>
@@ -257,7 +256,7 @@ export function PricingBreakdown({
       <p className="text-sm mt-md">Pay at pick-up — cash or card accepted. No card is taken online.</p>
       <p className="text-sm text-bau-gray mt-md">
         {packageLabel
-          ? `${totalDays} rental day${totalDays === 1 ? '' : 's'} at the ${packageLabel} package price = ${money(totalCost)} (standard rate ${money(dailyRate)}/day).`
+          ? `${totalDays} rental day${totalDays === 1 ? '' : 's'} at the ${packageLabel} package price = ${money(totalCost)}.`
           : `${totalDays} day${totalDays === 1 ? '' : 's'} × ${money(dailyRate)}/day = ${money(totalCost)}.`}{' '}
         Rental days are counted in 24-hour periods from your pickup time:
         a same-day return is 1 day, exactly 24 hours is 1 day, and going

@@ -32,7 +32,7 @@ const TermsAndConditions = () => {
       <section style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-3)', color: '#1a1a1a' }}>3. Insurance</h2>
         <p style={{ lineHeight: '1.7', color: '#333' }}>
-          Basic insurance coverage is included in the rental rate. The Renter may be liable for an excess/deductible in the event of damage or theft. Additional insurance options may be available at the time of pickup. The Renter is responsible for any damage exceeding the coverage limit.
+          The car is insured and the driver is insured.
         </p>
       </section>
 

@@ -130,6 +130,7 @@ function App() {
       pickupDate: parseISODate(pickup) ? pickup : prev.pickupDate,
       returnDate: parseISODate(ret) ? ret : prev.returnDate,
       vehicleId: vehicle || prev.vehicleId,
+      selectedPackage: (parseISODate(pickup) || parseISODate(ret)) ? undefined : prev.selectedPackage,
     }));
     if (q.get('from') === 'widget' && vehicle && parseISODate(pickup) && parseISODate(ret)) { setWidgetEntry(true); setStep((prev) => (prev === 1 ? 2 : prev)); }
     if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
@@ -772,7 +773,7 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={widgetEntry ? ['Car ✓', 'Times', 'Licence', 'Your Info', 'Review', 'Confirmed'] : ['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
+            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
             currentStep={bookingRef ? 6 : step}
           />
         </div>
@@ -835,16 +836,6 @@ function App() {
             ) : (
               <>
                 <p className="section-desc">Book as a guest — no sign-in required. Pay at pick-up, free cancellation to 24 hours before pickup, drivers 21+. Choose the car first, then your dates.</p>
-                <div className="vehicle-list">
-                  {vehicles.map((vehicle) => (
-                    <VehicleCard
-                      key={vehicle.id}
-                      vehicle={vehicle}
-                      isSelected={booking.vehicleId === vehicle.id}
-                      onSelect={(v) => handleBookingChange('vehicleId', v.id)}
-                    />
-                  ))}
-                </div>
                 {booking.pickupDate && booking.returnDate && calculateTotalDays() > 0 && (
                   <div className="step-section" role="status" aria-label="Estimated cost for your selected dates">
                     <h3 className="section-heading">Your estimated cost</h3>
@@ -855,12 +846,24 @@ function App() {
                     <p className="text-3xl font-extrabold">Bds${calculateTotalCost() || calculateTotalDays() * 120}</p>
                     <p className="section-desc">
                       {appliedPackage()
-                        ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs the standard Bds$120/day rate. `
+                        ? (calculateTotalDays() * 120 - appliedPackage()!.totalCost > 0
+                          ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs Bds$120/day. `
+                          : `${appliedPackage()!.label} package applied. `)
                         : `${calculateTotalDays()} × Bds$120/day. `}
                       Estimate only — confirm exact times on the next step. Pay at pick-up.
                     </p>
                   </div>
                 )}
+                <div className="vehicle-list">
+                  {vehicles.map((vehicle) => (
+                    <VehicleCard
+                      key={vehicle.id}
+                      vehicle={vehicle}
+                      isSelected={booking.vehicleId === vehicle.id}
+                      onSelect={(v) => handleBookingChange('vehicleId', v.id)}
+                    />
+                  ))}
+                </div>
                 {(!booking.vehicleId || booking.vehicleId === 'v1') && (
                   <>
                     <h3 className="section-heading">Adjust your trip &amp; save</h3>
@@ -892,17 +895,19 @@ function App() {
         {/* Step 2: Dates & Pricing */}
         {step === 2 && !bookingRef && (
           <div ref={step2Ref} className="step-container">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">{widgetEntry ? 'Your times & pick-up' : 'Select Dates & Pricing'}</h2>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Your dates, times &amp; pick-up</h2>
             {widgetEntry ? (
               <div className="step-section" role="status" aria-label="Your car, dates and estimated cost from the homepage">
                 <h3 className="section-heading">{selectedVehicle?.name || 'Your car'} — available for your dates</h3>
                 <p className="section-desc">{formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)} · {calculateTotalDays()} rental day{calculateTotalDays() === 1 ? '' : 's'} (24-hour periods)</p>
                 <p className="text-3xl font-extrabold">Estimated Bds${calculateTotalCost() || calculateTotalDays() * (selectedVehicle?.rate || 120)}</p>
-                <p className="section-desc">{appliedPackage() ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs standard rate. ` : ''}Pay at pick-up. Just add your exact times and pick-up spot below — no need to choose the car or dates again.</p>
+                <p className="section-desc">{appliedPackage() ? `${appliedPackage()!.label} package applied. ` : ''}Pay at pick-up. Just add your exact times and pick-up spot below — no need to choose the car or dates again.</p>
                 <button type="button" className="booking-back-link" onClick={() => { setWidgetEntry(false); setStep(1); }}>Change car or dates</button>
               </div>
             ) : (
-              <p className="section-desc">No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.</p>
+              <p className="section-desc">{booking.pickupDate && booking.returnDate
+                ? `Your dates: ${formatBarbadosDate(booking.pickupDate)} → ${formatBarbadosDate(booking.returnDate)}. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY, to change them. Nothing advances until you tap Next.`
+                : 'No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.'}</p>
             )}
 
             <div className="step-section">

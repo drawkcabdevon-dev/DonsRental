@@ -104,7 +104,7 @@ function App() {
       pickupDate: parseISODate(pickup) ? pickup : undefined,
       returnDate: parseISODate(ret) ? ret : undefined,
       pickupTime: '09:00',
-      returnTime: '17:00',
+      returnTime: '09:00',
       pickupLocation: '',
       dropoffLocation: '',
       totalDays: 0,
@@ -137,11 +137,23 @@ function App() {
     // Selecting a package only records the duration; it never invents
     // dates. Tap again to clear. Package price applies only when the
     // chosen dates match the package duration (see calculateTotalCost).
-    setBooking((prev) => ({
-      ...prev,
-      selectedPackage: prev.selectedPackage === pkg.id ? undefined : pkg.id,
-      vehicleId: prev.vehicleId || 'v1',
-    }));
+    setBooking((prev) => {
+      const clearing = prev.selectedPackage === pkg.id;
+      let returnDate = prev.returnDate;
+      if (!clearing && prev.pickupDate) {
+        const d = new Date(`${prev.pickupDate}T12:00:00`);
+        d.setDate(d.getDate() + pkg.days);
+        returnDate = d.toISOString().slice(0, 10);
+        setTypedReturn(typedDateValue(returnDate));
+      }
+      return {
+        ...prev,
+        selectedPackage: clearing ? undefined : pkg.id,
+        vehicleId: prev.vehicleId || 'v1',
+        returnDate,
+        returnTime: prev.pickupTime || '09:00',
+      };
+    });
     setError('');
   };
 
@@ -438,7 +450,8 @@ function App() {
     // Packages are priced for the Suzuki Swift (v1) only; owner-listed
     // vehicles always price at their own daily rate.
     if (booking.vehicleId && booking.vehicleId !== 'v1') return undefined;
-    return PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage && pkg.days === calculateTotalDays());
+    const days = calculateTotalDays();
+    return PRICING_PACKAGES.find((pkg) => pkg.days === days && (pkg.id === booking.selectedPackage || !booking.selectedPackage));
   };
 
   const calculateTotalCost = () => {
@@ -620,6 +633,7 @@ function App() {
         licensePhotoUrl,
         totalDays: calculateTotalDays(),
         totalCost: calculateTotalCost(),
+        selectedPackage: appliedPackage()?.id || booking.selectedPackage || '',
       };
 
       const response = await api.createBooking(bookingData);
@@ -826,24 +840,41 @@ function App() {
                     />
                   ))}
                 </div>
+                {booking.pickupDate && booking.returnDate && calculateTotalDays() > 0 && (
+                  <div className="step-section" role="status" aria-label="Estimated cost for your selected dates">
+                    <h3 className="section-heading">Your estimated cost</h3>
+                    <p className="section-desc">
+                      {formatBarbadosDate(booking.pickupDate)} {booking.pickupTime} → {formatBarbadosDate(booking.returnDate)} {booking.returnTime}
+                      {' '}· {calculateTotalDays()} rental day{calculateTotalDays() === 1 ? '' : 's'} (24-hour periods)
+                    </p>
+                    <p className="text-3xl font-extrabold">Bds${calculateTotalCost() || calculateTotalDays() * 120}</p>
+                    <p className="section-desc">
+                      {appliedPackage()
+                        ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs the standard Bds$120/day rate. `
+                        : `${calculateTotalDays()} × Bds$120/day. `}
+                      Estimate only — confirm exact times on the next step. Pay at pick-up.
+                    </p>
+                  </div>
+                )}
                 {(!booking.vehicleId || booking.vehicleId === 'v1') && (
                   <>
-                    <h3 className="section-heading">Quick Packages</h3>
+                    <h3 className="section-heading">Adjust your trip &amp; save</h3>
                     <p className="section-desc">
-                      Optional Suzuki Swift packages. Tap a package to select that rental duration, then choose
-                      matching dates on the next step. Package prices apply only when your selected dates match
-                      the package duration. You can also skip packages and pay the standard daily rate.
+                      Optional value packages below your estimate. Tap one to change your return date to that
+                      duration — longer can cost less per day, shorter costs less overall. Your estimate above
+                      updates straight away.
                     </p>
                     <PricingPackages
                       packages={PRICING_PACKAGES}
                       selectedId={booking.selectedPackage}
                       onSelect={handlePackageSelect}
+                      currentDays={booking.pickupDate && booking.returnDate ? calculateTotalDays() : undefined}
+                      currentCost={booking.pickupDate && booking.returnDate ? (calculateTotalCost() || calculateTotalDays() * 120) : undefined}
                     />
                     {booking.selectedPackage && (
                       <p className="section-desc">
                         Selected: {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.label}.
-                        Choose {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.days} rental
-                        day(s) next, or tap the package again to clear it.
+                        Your return date has been set to {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.days} rental day(s). Tap the package again to clear it.
                       </p>
                     )}
                   </>

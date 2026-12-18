@@ -130,9 +130,11 @@ interface PricingPackagesProps {
   packages: PricingPackage[];
   selectedId?: string;
   onSelect: (pkg: PricingPackage) => void;
+  currentDays?: number;
+  currentCost?: number;
 }
 
-export function PricingPackages({ packages, selectedId, onSelect }: PricingPackagesProps) {
+export function PricingPackages({ packages, selectedId, onSelect, currentDays, currentCost }: PricingPackagesProps) {
   return (
     <div className="pricing-packages-grid grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }} role="radiogroup" aria-label="Pricing packages">
       {packages.map((pkg, index) => {
@@ -165,7 +167,15 @@ export function PricingPackages({ packages, selectedId, onSelect }: PricingPacka
             >
               <p className="text-sm font-bold text-uppercase mb-sm" style={{ letterSpacing: '0.05em' }}>{pkg.label}</p>
               <p className="text-3xl font-extrabold text-bau-yellow-accessible mb-sm">Bds${pkg.totalCost}</p>
-              <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate.toFixed(2)}/day &middot; {pkg.days} days</p><p className="text-xs font-semibold mb-md">Tap to select this duration, then choose dates</p>
+              <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate.toFixed(2)}/day &middot; {pkg.days} days</p><p className="text-xs font-semibold mb-md">{currentDays ? 'Tap to set your return date to this duration' : 'Tap to select this duration, then choose dates'}</p>
+              {currentDays !== undefined && currentCost !== undefined && (
+                <p className="text-xs font-semibold mb-md">
+                  {pkg.days === currentDays
+                    ? 'Matches your current trip'
+                    : `${pkg.days > currentDays ? `+${pkg.days - currentDays}` : pkg.days - currentDays} day${Math.abs(pkg.days - currentDays) === 1 ? '' : 's'} vs your trip · ${pkg.totalCost >= currentCost ? `Bds$${pkg.totalCost - currentCost} more` : `saves Bds$${currentCost - pkg.totalCost}`} overall`}
+                  {pkg.totalCost < pkg.days * 120 ? ` · saves Bds$${pkg.days * 120 - pkg.totalCost} vs standard rate` : ''}
+                </p>
+              )}
               <p className="text-xs text-bau-gray">{pkg.description}</p>
               {isSelected && (
                 <motion.div 

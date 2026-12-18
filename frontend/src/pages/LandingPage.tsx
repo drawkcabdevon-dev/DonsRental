@@ -478,6 +478,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
                   return (
                     <div className="hero-avail-result hero-avail-yes" role="status">
                       <strong>Good news — the Suzuki Swift is available for those dates.</strong>
+                      {(() => { const days = Math.round((new Date(heroReturn).getTime() - new Date(heroPickup).getTime()) / 86400000); const pkg = ({2:240,5:460,7:650} as Record<number,number>)[days]; const cost = pkg ?? days * 120; return <span>Estimated cost: {days} day{days===1?'':'s'} = Bds${cost}{pkg && cost < days*120 ? ` (package price, saves Bds$${days*120-cost} vs standard rate)` : ` at Bds$120/day`}. Exact times confirmed in booking.</span>; })()}
                       <button type="button" onClick={() => bookVehicle('v1')}>Book the Swift</button>
                     </div>
                   );

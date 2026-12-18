@@ -337,6 +337,11 @@ function parseChatDates(text: string): string[] {
   }
   return out.slice(0, 2);
 }
+function parseChatTimes(text: string): string[] {
+  return [...text.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi)]
+    .map(m => { let h = Number(m[1]); if (m[3].toLowerCase() === 'pm' && h < 12) h += 12; if (m[3].toLowerCase() === 'am' && h === 12) h = 0; return `${String(h).padStart(2,'0')}:${m[2] || '00'}`; })
+    .filter(t => Number(t.slice(0,2)) < 24).slice(0, 2);
+}
 function rentalDays(pickup: string, ret: string, pickupTime: string, returnTime: string): number {
   const ms = new Date(`${ret}T${returnTime}`).getTime() - new Date(`${pickup}T${pickupTime}`).getTime();
   return Math.max(1, Math.ceil(ms / 86400000));
@@ -374,7 +379,7 @@ export function ChatWidget() {
     return () => window.removeEventListener('donrental-open-chat', handleOpen);
   }, []);
 
-  const handleDates = async (dates: string[], reply: (c: string, s?: string[]) => void) => {
+  const handleDates = async (dates: string[], reply: (c: string, s?: string[]) => void, times: string[] = []) => {
     if (dates.length < 1) { setStage('dates'); reply('What are your pick-up and return dates and times? We recommend a 2-day minimum, but 1-day bookings are welcome (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Start over']); return; }
     const [pickupDate, returnDate = pickupDate] = dates;
     if (returnDate < pickupDate) { reply('Your return date is before pick-up — could you check those dates?'); return; }
@@ -388,7 +393,15 @@ export function ChatWidget() {
         const free = checks.filter(c => c.ok).map(c => `${c.v.name} at Bds$${c.v.rate}/day`);
         if (free.length) others = ` Other listed vehicles free for those dates: ${free.join(', ')} — see the Fleet section on our homepage to book one.`;
       } catch { /* lead-gen suggestion is best-effort */ }
-      reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}.${others} What other dates work for the Swift?`, ['Start over']);
+      reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}.${others || ' No other listed vehicle is free for those dates either — try other dates, or see the Fleet section for every listed car.'} What other dates work for the Swift?`, ['See other vehicles', 'Start over']);
+      return;
+    }
+    if (times.length >= 2) {
+      const next = { ...draft, pickupDate, returnDate, pickupTime: times[0], returnTime: times[1] };
+      setDraft(next); setStage('location');
+      const qDays = rentalDays(pickupDate, returnDate, next.pickupTime, next.returnTime);
+      const qHours = (new Date(`${returnDate}T${next.returnTime}`).getTime() - new Date(`${pickupDate}T${next.pickupTime}`).getTime()) / 3600000;
+      reply(`Good news — the Suzuki Swift is available. Pick-up ${pickupDate} ${next.pickupTime}, return ${returnDate} ${next.returnTime}. That's ${qHours} hours ÷ 24 = ${qDays} day(s) × Bds$120 = Bds$${qDays * 120} total. Where should we meet you for pick-up?`, ['Airport', 'Bridgetown', 'Start over']);
       return;
     }
     setDraft({ ...draft, pickupDate, returnDate }); setStage('times');
@@ -401,13 +414,18 @@ export function ChatWidget() {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: msg, timestamp: new Date() }]);
     setIsLoading(true);
-    const staged = stage !== 'idle' || /insurance|weekend|weekly|special|package|discount|tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg) || /^(start over|restart)$/i.test(msg) || (/book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg));
+    const staged = stage !== 'idle' || parseChatDates(msg).length >= 1 || /see other vehicles|insurance|weekend|weekly|special|package|discount|tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg) || /^(start over|restart)$/i.test(msg) || (/book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg));
     const reply = (content: string, suggestions: string[] = []) =>
       setMessages(prev => [...prev, { role: 'assistant', content, timestamp: new Date(), suggestions }]);
     try {
       if (/^(start over|restart)$/i.test(msg)) {
         setDraft(EMPTY_DRAFT); setStage('idle');
         reply(INITIAL_GREETING, INITIAL_SUGGESTIONS); return;
+      }
+      if (/see other vehicles/i.test(msg)) {
+        reply('Every listed car is in the Fleet section on our homepage — pick one there to book it, or tell me other dates for the Suzuki Swift (e.g. Dec 20 at 9am to Dec 22 at 9am).', ['Start over']);
+        document.getElementById('fleet')?.scrollIntoView({ behavior: 'smooth' });
+        return;
       }
       if (stage === 'idle' && /insurance/i.test(msg)) {
         reply('Yes — basic insurance is included in the Bds$120/day rate for our Suzuki Swift. An excess may apply if there is damage or theft.', INITIAL_SUGGESTIONS); return;
@@ -418,14 +436,15 @@ export function ChatWidget() {
       if (stage === 'idle' && /tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg)) {
         reply('Our car is a Suzuki Swift — automatic, air-conditioned, seats five — at Bds$120/day. We recommend a 2-day minimum, but 1-day bookings are welcome. What pick-up and return dates and times do you need? (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Book the Suzuki Swift', 'Start over']); return;
       }
+      if (stage === 'idle' && parseChatDates(msg).length >= 1) { await handleDates(parseChatDates(msg), reply, parseChatTimes(msg)); return; }
       if (stage === 'idle' && /book|need a car|rent/i.test(msg) && !/rate|price|tell me/i.test(msg)) {
         const dates = parseChatDates(msg);
-        if (dates.length >= 1) { await handleDates(dates, reply); return; }
+        if (dates.length >= 1) { await handleDates(dates, reply, parseChatTimes(msg)); return; }
         setStage('dates');
         reply('Our Suzuki Swift is Bds$120/day — we recommend a 2-day minimum, but 1-day bookings are welcome. What are your pick-up and return dates and times? (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Start over']);
         return;
       }
-      if (stage === 'dates') { await handleDates(parseChatDates(msg), reply); return; }
+      if (stage === 'dates') { await handleDates(parseChatDates(msg), reply, parseChatTimes(msg)); return; }
       if (stage === 'times') {
         const times = [...msg.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/gi)]
           .map(m => { let h = Number(m[1]); if (m[3]?.toLowerCase() === 'pm' && h < 12) h += 12; if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0; return `${String(h).padStart(2,'0')}:${m[2] || '00'}`; })
@@ -485,7 +504,7 @@ export function ChatWidget() {
       const { clean, suggestions, availableDates } = parseAgentResponse(response);
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: clean,
+        content: clean.replace(/Standard Rental Car/gi, 'Suzuki Swift'),
         timestamp: new Date(),
         suggestions,
         availableDates: availableDates.length ? availableDates : undefined,

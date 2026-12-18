@@ -332,7 +332,10 @@ function parseChatDates(text: string): string[] {
     const now = new Date();
     let year = m[3] ? Number(m[3]) : now.getFullYear();
     let d = new Date(year, months[m[1].toLowerCase().slice(0,3)], Number(m[2]));
-    if (!m[3] && d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) { year += 1; d = new Date(year, d.getMonth(), d.getDate()); }
+    // Roll to next year only when the date is well past (>30 days): a range
+    // starting a few days ago (e.g. Dec 15-17 asked on Dec 17) must stay in
+    // this year so the availability check hits the real booked window.
+    if (!m[3] && d.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - 30 * 86400000) { year += 1; d = new Date(year, d.getMonth(), d.getDate()); }
     out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
   }
   return out.slice(0, 2);
@@ -396,6 +399,7 @@ export function ChatWidget() {
       reply(`Sorry — the Suzuki Swift is already booked for part of ${pickupDate} to ${returnDate}.${others || ' No other listed vehicle is free for those dates either — try other dates, or see the Fleet section for every listed car.'} What other dates work for the Swift?`, ['See other vehicles', 'Start over']);
       return;
     }
+    if (pickupDate < new Date().toISOString().slice(0, 10)) { setStage('dates'); reply(`Those dates have already passed — what upcoming dates work for the Suzuki Swift? We recommend a 2-day minimum, but 1-day bookings are welcome (e.g. Dec 20 at 9am to Dec 22 at 9am)`, ['See other vehicles', 'Start over']); return; }
     if (times.length >= 2) {
       const next = { ...draft, pickupDate, returnDate, pickupTime: times[0], returnTime: times[1] };
       setDraft(next); setStage('location');

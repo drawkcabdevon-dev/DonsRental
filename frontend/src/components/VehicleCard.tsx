@@ -149,7 +149,7 @@ export function PricingPackages({ packages, selectedId, onSelect, currentDays, c
             whileTap={{ scale: 0.98 }}
           >
             <Card
-        className={`pricing-package-card cursor-pointer transition-fast ${
+        className={`pricing-package-card cursor-pointer transition-fast ${pkg.id === '5day' && !isSelected ? 'border-4 border-bau-yellow ' : ''}${
                 isSelected ? 'border-4 border-bau-yellow bg-bau-off-white' : ''
               }`}
               onClick={() => onSelect(pkg)}
@@ -165,6 +165,7 @@ export function PricingPackages({ packages, selectedId, onSelect, currentDays, c
               aria-label={`${pkg.label} - ${pkg.days} days, Bds$${pkg.totalCost} total`}
               style={{ padding: 'var(--space-4)', textAlign: 'center' }}
             >
+              {pkg.totalCost < pkg.days * 120 && <p className="text-xs font-extrabold text-uppercase mb-sm" style={{ background: 'var(--color-yellow)', color: 'var(--color-black)', display: 'inline-block', padding: '2px 8px' }}>{pkg.id === '5day' ? 'Best value · ' : ''}Save Bds${pkg.days * 120 - pkg.totalCost}</p>}
               <p className="text-sm font-bold text-uppercase mb-sm" style={{ letterSpacing: '0.05em' }}>{pkg.label}</p>
               <p className="text-3xl font-extrabold text-bau-yellow-accessible mb-sm">Bds${pkg.totalCost}</p>
               <p className="text-xs text-bau-gray mb-md">Bds${pkg.dailyRate.toFixed(2)}/day &middot; {pkg.days} days</p><p className="text-xs font-semibold mb-md">{currentDays ? 'Tap to set your return date to this duration' : 'Tap to select this duration, then choose dates'}</p>

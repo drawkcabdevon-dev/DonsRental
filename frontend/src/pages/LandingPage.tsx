@@ -346,6 +346,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
     if (heroPickup) q.set('pickup', heroPickup);
     if (heroReturn) q.set('return', heroReturn);
     q.set('vehicle', vehicleId);
+    q.set('from', 'widget');
     navigate(`/book?${q.toString()}`);
   };
 

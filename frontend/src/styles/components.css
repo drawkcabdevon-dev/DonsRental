@@ -1835,15 +1835,21 @@ h2:focus-visible {
 
 .chat-widget {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 9999;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  right: 14px;
+  z-index: 900;
 }
+.booking-page { padding-bottom: 92px; }
 
 .chat-toggle {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  width: auto;
+  min-width: 48px;
+  height: 44px;
+  padding: 0 14px;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 999px;
   background-color: var(--color-black);
   color: var(--color-white);
   border: 2px solid var(--color-yellow);
@@ -1886,12 +1892,14 @@ h2:focus-visible {
 .chat-window {
   display: none;
   position: absolute;
-  bottom: 72px;
+  bottom: 56px;
   right: 0;
   width: 380px;
   max-width: calc(100vw - 48px);
   height: 500px;
-  max-height: calc(100vh - 120px);
+  max-height: min(520px, calc(100dvh - 96px));
+  transform-origin: bottom right;
+  animation: chatPop .18s ease-out;
   background-color: var(--color-surface);
   border: var(--border-normal) solid var(--color-charcoal);
   border-radius: var(--radius-4);
@@ -4086,5 +4094,7 @@ input[type="file"]::file-selector-button {
 }
 @media (max-width: 640px) {
   .chat-widget { bottom: 16px; right: 16px; }
-  .chat-toggle { width: 48px; height: 48px; }
+  .chat-toggle { width: auto; height: 44px; padding: 0 14px; }
 }
+
+@keyframes chatPop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }

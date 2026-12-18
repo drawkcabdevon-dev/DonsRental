@@ -57,7 +57,9 @@ function App() {
   // the landing nav (bolt).
   const isLandingPage = !['/admin', '/terms', '/privacy', '/list-your-car', '/owner', '/owner/auth', '/book'].includes(location.pathname)
     && !location.pathname.startsWith('/owner/leads/');
-  const [step, setStep] = useState<BookingStep>(1);
+  const widgetEntryInit = (() => { const q = new URLSearchParams(location.search); return q.get('from') === 'widget' && Boolean(q.get('vehicle')) && Boolean(parseISODate(q.get('pickup') || undefined)) && Boolean(parseISODate(q.get('return') || undefined)); })();
+  const [widgetEntry, setWidgetEntry] = useState(widgetEntryInit);
+  const [step, setStep] = useState<BookingStep>(widgetEntryInit ? 2 : 1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -129,6 +131,7 @@ function App() {
       returnDate: parseISODate(ret) ? ret : prev.returnDate,
       vehicleId: vehicle || prev.vehicleId,
     }));
+    if (q.get('from') === 'widget' && vehicle && parseISODate(pickup) && parseISODate(ret)) { setWidgetEntry(true); setStep((prev) => (prev === 1 ? 2 : prev)); }
     if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
     if (parseISODate(ret)) setTypedReturn(typedDateValue(ret));
   }, [location.pathname, location.search]);
@@ -767,7 +770,7 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
+            steps={widgetEntry ? ['Car ✓', 'Times', 'Licence', 'Your Info', 'Review', 'Confirmed'] : ['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
             currentStep={bookingRef ? 6 : step}
           />
         </div>
@@ -887,19 +890,29 @@ function App() {
         {/* Step 2: Dates & Pricing */}
         {step === 2 && !bookingRef && (
           <div ref={step2Ref} className="step-container">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Select Dates & Pricing</h2>
-            <p className="section-desc">No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.</p>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">{widgetEntry ? 'Your times & pick-up' : 'Select Dates & Pricing'}</h2>
+            {widgetEntry ? (
+              <div className="step-section" role="status" aria-label="Your car, dates and estimated cost from the homepage">
+                <h3 className="section-heading">{selectedVehicle?.name || 'Your car'} — available for your dates</h3>
+                <p className="section-desc">{formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)} · {calculateTotalDays()} rental day{calculateTotalDays() === 1 ? '' : 's'} (24-hour periods)</p>
+                <p className="text-3xl font-extrabold">Estimated Bds${calculateTotalCost() || calculateTotalDays() * (selectedVehicle?.rate || 120)}</p>
+                <p className="section-desc">{appliedPackage() ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs standard rate. ` : ''}Pay at pick-up. Just add your exact times and pick-up spot below — no need to choose the car or dates again.</p>
+                <button type="button" className="booking-back-link" onClick={() => { setWidgetEntry(false); setStep(1); }}>Change car or dates</button>
+              </div>
+            ) : (
+              <p className="section-desc">No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.</p>
+            )}
 
             <div className="step-section">
               <div className="step-form-grid">
                 <div className="step-form-fields">
                   <div className="form-row-2">
-                    <Input
+                    {!widgetEntry && <Input
                       label="Pick-up Date (DD/MM/YYYY) *"
                       placeholder="15/06/2027"
                       value={typedPickup}
                       onChange={(e) => { setTypedPickup(e.target.value); handleBookingChange('pickupDate', parseTypedDate(e.target.value) || undefined); }}
-                    />
+                    />}
                     
                     <Input
                       label="Pick-up Time *"
@@ -908,12 +921,12 @@ function App() {
                       onChange={(e) => handleBookingChange('pickupTime', e.target.value)}
                     />
                     
-                    <Input
+                    {!widgetEntry && <Input
                       label="Return Date (DD/MM/YYYY) *"
                       placeholder="16/06/2027"
                       value={typedReturn}
                       onChange={(e) => { setTypedReturn(e.target.value); handleBookingChange('returnDate', parseTypedDate(e.target.value) || undefined); }}
-                    />
+                    />}
                     
                     <Input
                       label="Return Time *"
@@ -922,7 +935,7 @@ function App() {
                       onChange={(e) => handleBookingChange('returnTime', e.target.value)}
                     />
                   </div>
-                  {(booking.pickupDate || booking.returnDate) && (
+                  {!widgetEntry && (booking.pickupDate || booking.returnDate) && (
                     <p className="section-desc">Selected: {formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)}</p>
                   )}
                   <Input
@@ -939,7 +952,7 @@ function App() {
                   />
                 </div>
                 
-                <div className="step-calendar-section">
+                {!widgetEntry && <div className="step-calendar-section">
                   <h3 className="section-heading-sm">
                     <Calendar size={18} /> Availability
                   </h3>
@@ -965,8 +978,16 @@ function App() {
                     selectedPickup={booking.pickupDate}
                     selectedReturn={booking.returnDate}
                   />
-                </div>
+                </div>}
               </div>
+
+              {widgetEntry && (!booking.vehicleId || booking.vehicleId === 'v1') && (
+                <div className="step-section" aria-label="Value packages">
+                  <h3 className="section-heading">Save more — adjust your trip</h3>
+                  <p className="section-desc">Optional value packages below your estimate: stay longer for less per day, or shorten to spend less overall. Tap one and your return date and estimate above update instantly.</p>
+                  <PricingPackages packages={PRICING_PACKAGES} selectedId={booking.selectedPackage} onSelect={handlePackageSelect} currentDays={calculateTotalDays()} currentCost={calculateTotalCost() || calculateTotalDays() * 120} />
+                </div>
+              )}
 
               {/* Live availability status */}
               {booking.pickupDate && booking.returnDate && (
@@ -988,7 +1009,7 @@ function App() {
                 </div>
               )}
               
-              {selectedVehicle && booking.pickupDate && booking.returnDate && (
+              {!widgetEntry && selectedVehicle && booking.pickupDate && booking.returnDate && (
                 <div className="step-section">
                   <PricingBreakdown
                     vehicleName={selectedVehicle.name}
@@ -1188,7 +1209,7 @@ function App() {
             <Button
               variant="outline"
               onClick={handlePrevStep}
-              disabled={step === 1}
+              disabled={step === 1 || (widgetEntry && step === 2)}
             >
               <ArrowLeft size={16} /> Back
             </Button>

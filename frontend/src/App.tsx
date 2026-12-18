@@ -762,7 +762,7 @@ function App() {
             />
           } />
           <Route path="/book" element={
-            <div className="booking-modal-overlay" role="dialog" aria-modal="true" aria-label="Book your rental">
+            <div className="booking-modal-overlay" role="dialog" aria-modal="true" aria-label="Book your rental" onClick={(e) => { if (e.target === e.currentTarget) navigate('/'); }} onKeyDown={(e) => { if (e.key === 'Escape') navigate('/'); }} tabIndex={-1}>
             <div className="booking-page booking-modal-sheet">
               <button type="button" className="booking-modal-close" aria-label="Close booking" onClick={() => navigate('/')}>✕</button>
               <Link to="/" className="booking-back-link">

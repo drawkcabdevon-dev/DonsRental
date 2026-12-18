@@ -1622,7 +1622,7 @@ h2:focus-visible {
   }
   .landing-how-fast-grid > div:last-child img {
     width: 140px !important;
-    height: 190px !important;
+    height: auto !important;
   }
 
   /* Testimonial: tighter */

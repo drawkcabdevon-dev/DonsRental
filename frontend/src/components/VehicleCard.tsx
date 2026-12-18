@@ -121,9 +121,9 @@ interface PricingBreakdownProps {
 }
 
 export const PRICING_PACKAGES: PricingPackage[] = [
-  { id: '2day', label: 'Weekend Getaway', days: 2, totalCost: 240, dailyRate: 120, description: '2 days at the standard daily rate — no package saving' },
+  { id: '2day', label: '2-Day Rental', days: 2, totalCost: 240, dailyRate: 120, description: '2 days at the standard daily rate — no package saving' },
   { id: '5day', label: 'Island Explorer', days: 5, totalCost: 460, dailyRate: 92, description: '5 days — explore the whole island at your own pace' },
-  { id: '7day', label: 'Weekly Special', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days for a full week. Note: the 5-day package is slightly cheaper per day.' },
+  { id: '7day', label: '7-Day Rental', days: 7, totalCost: 650, dailyRate: 92.86, description: '7 days for a full week. Note: the 5-day package is slightly cheaper per day.' },
 ];
 
 interface PricingPackagesProps {

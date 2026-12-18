@@ -162,7 +162,7 @@ const STEPS = [
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {[
           { label: 'Pick-up', value: 'Aug 26, 2026 — 9:00 AM', icon: Icons.bolt },
-          { label: 'Return', value: 'Aug 28, 2026 — 5:00 PM', icon: Icons.bolt },
+          { label: 'Return', value: 'Aug 28, 2026 — 9:00 AM', icon: Icons.bolt },
         ].map((f) => (
           <div key={f.label} style={{ padding: '12px 14px', border: '2px solid #e5e5e5', borderRadius: 10, backgroundColor: '#fafafa' }}>
             <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', marginBottom: 4, letterSpacing: '0.05em' }}>{f.label}</div>
@@ -170,7 +170,7 @@ const STEPS = [
           </div>
         ))}
         <div style={{ padding: 12, backgroundColor: 'var(--color-yellow)', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 14, color: 'var(--color-black)' }}>
-          2 Days × Bds$120 = <strong>Bds$240</strong>
+          48 hours ÷ 24 = 2 Days × Bds$120 = <strong>Bds$240</strong>
         </div>
       </div>
     ),
@@ -624,10 +624,11 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
             <div style={{ backgroundColor: 'var(--color-charcoal)', border: '4px solid var(--color-yellow)', padding: 'var(--space-12)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 380, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, width: 30, height: 30, borderTop: '4px solid var(--color-yellow)', borderLeft: '4px solid var(--color-yellow)' }} />
               <div style={{ position: 'absolute', bottom: 0, right: 0, width: 30, height: 30, borderBottom: '4px solid var(--color-yellow)', borderRight: '4px solid var(--color-yellow)' }} />
-              {/* Licence-snap illustration (no stock/fake licence image):
-                  mirrors the booking flow's upload step. */}
-              <div style={{ padding: 'var(--space-10) var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 320 }}>
-                <Icons.camera style={{ width: 56, height: 56, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-4)' }} />
+              {/* Sample Barbados licence (Devon-supplied) inside the
+                  upload frame, mirroring the booking flow's upload step. */}
+              <div style={{ padding: 'var(--space-8)', border: '3px dashed var(--color-yellow)', borderRadius: 14, textAlign: 'center', width: '100%', maxWidth: 340 }}>
+                <img src={`${import.meta.env.BASE_URL}barbados-licence-sample.svg`} alt="Sample Barbados driving licence" width={394} height={507} loading="lazy" style={{ width: 170, height: 'auto', display: 'block', margin: '0 auto var(--space-5)', borderRadius: 10, transform: 'rotate(-2deg)', boxShadow: '0 16px 36px rgba(0,0,0,0.5)' }} />
+                <Icons.camera style={{ width: 36, height: 36, stroke: 'var(--color-yellow)', margin: '0 auto var(--space-3)' }} />
                 <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 800, color: 'var(--color-white)', textTransform: 'uppercase' }}>Tap to upload or take photo</div>
                 <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.65)', marginTop: 'var(--space-2)' }}>Your Barbados driver's licence</div>
               </div>

@@ -298,8 +298,9 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => { api.getVehicles().then(setVehicles).catch(() => {}); }, []);
-  const [heroPickup, setHeroPickup] = useState('');
-  const [heroReturn, setHeroReturn] = useState('');
+  const [heroPickup, setHeroPickup] = useState(() => sessionStorage.getItem('heroPickup') || '');
+  const [heroReturn, setHeroReturn] = useState(() => sessionStorage.getItem('heroReturn') || '');
+  useEffect(() => { sessionStorage.setItem('heroPickup', heroPickup); sessionStorage.setItem('heroReturn', heroReturn); }, [heroPickup, heroReturn]);
   const [availChecking, setAvailChecking] = useState(false);
   const [availMessage, setAvailMessage] = useState('');
   const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean | null }[] | null>(null);

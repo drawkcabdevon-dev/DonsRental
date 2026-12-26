@@ -17,86 +17,108 @@ interface BookingSummaryProps {
 }
 
 export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit }: BookingSummaryProps) {
-  const reviewItems = [
-    { label: 'Vehicle', value: vehicle?.name || booking.vehicleName || booking.vehicleId, step: 1 },
-    { label: 'Pick-up', value: [formatBookingDate(booking.pickupDate), booking.pickupTime].filter(Boolean).join(' at '), step: 2 },
-    { label: 'Pick-up Location', value: booking.pickupLocation, step: 5 },
-    { label: 'Return', value: [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at '), step: 2 },
-    { label: 'Drop-off Location', value: booking.dropoffLocation || booking.pickupLocation, step: 5 },
-    { label: 'Duration', value: booking.totalDays ? `${booking.totalDays} day(s)` : '', step: 2 },
-    { label: 'Your Name', value: booking.customerName, step: 4 },
-    { label: 'Email', value: booking.customerEmail, step: 4 },
-    { label: 'Phone', value: booking.customerPhone, step: 4 },
-    { label: 'Address', value: booking.customerAddress, step: 4 },
-    { label: 'Licence Number', value: booking.licenseNumber, step: 3 },
-    { label: 'Licence Expiry', value: formatBookingDate(booking.licenseExpiry), step: 3 },
-    { label: 'Licence Issuer', value: booking.licenseIssuer, step: 3 },
-    { label: 'Licence Class', value: booking.licenseClass, step: 3 },
-    { label: 'Date of Birth', value: formatBookingDate(booking.dateOfBirth), step: 3 },
-    { label: 'Licence Held Since', value: formatBookingDate(booking.licenseIssueDate), step: 3 },
-    { label: 'Additional Driver', value: booking.additionalDriverName ? `${booking.additionalDriverName} (${booking.additionalDriverLicenseNumber || 'licence to be checked'})` : '', step: 3 },
+  const vehicleName = vehicle?.name || booking.vehicleName || booking.vehicleId || 'Your car';
+  const heroImage = vehicle?.imageUrls?.[0] || vehicle?.imageUrl || (vehicle?.id === 'v1' || booking.vehicleId === 'v1' ? '/vehicle.webp' : '');
+  const groups: { title: string; step: number; rows: [string, string | undefined][] }[] = [
+    { title: 'Car & Dates', step: 2, rows: [
+      ['Vehicle', vehicleName],
+      ['Pick-up', [formatBookingDate(booking.pickupDate), booking.pickupTime].filter(Boolean).join(' at ')],
+      ['Return', [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at ')],
+      ['Duration', booking.totalDays ? `${booking.totalDays} day${booking.totalDays === 1 ? '' : 's'}` : ''],
+    ]},
+    { title: 'Locations', step: 5, rows: [
+      ['Pick-up location', booking.pickupLocation],
+      ['Drop-off location', booking.dropoffLocation || booking.pickupLocation],
+    ]},
+    { title: 'Your Details', step: 4, rows: [
+      ['Name', booking.customerName],
+      ['Email', booking.customerEmail],
+      ['Phone', booking.customerPhone],
+      ['Address', booking.customerAddress],
+    ]},
+    { title: 'Licence', step: 3, rows: [
+      ['Licence number', booking.licenseNumber],
+      ['Expiry', formatBookingDate(booking.licenseExpiry)],
+      ['Issuer', booking.licenseIssuer],
+      ['Class', booking.licenseClass],
+      ['Date of birth', formatBookingDate(booking.dateOfBirth)],
+      ['Held since', formatBookingDate(booking.licenseIssueDate)],
+      ['Additional driver', booking.additionalDriverName ? `${booking.additionalDriverName} (${booking.additionalDriverLicenseNumber || 'licence to be checked'})` : ''],
+    ]},
   ];
 
   return (
-    <div className="space-y-lg">
-      <Card className="border-4 border-bau-yellow" aria-labelledby="booking-summary-heading">
-        <h3 id="booking-summary-heading" className="text-2xl font-bold text-uppercase mb-lg">Booking Summary</h3>
-        
-        <div className="space-y-md">
-          {reviewItems.map((item, idx) => (
-            item.value && (
-              <div key={idx} className="summary-row flex justify-between items-start border-b-2 border-bau-light-gray pb-md">
-                <span className="font-semibold text-bau-black text-uppercase">{item.label}</span>
-                <span className="font-bold text-right">
-                  {item.value}
-                  {onEdit && (
-                    <button type="button" onClick={() => onEdit(item.step)} className="summary-edit-btn" aria-label={`Edit ${item.label}`} style={{ marginLeft: '8px', textDecoration: 'underline', fontWeight: 600 }}>Edit</button>
-                  )}
-                </span>
-              </div>
-            )
-          ))}
+    <div className="review-summary">
+      <section className="summary-hero" aria-label={`${vehicleName} booking summary`}>
+        {heroImage && <img className="summary-hero-img" src={heroImage} alt={`${vehicleName} rental car`} />}
+        <div className="summary-hero-body">
+          <div className="summary-hero-top">
+            <h3>{vehicleName}</h3>
+            {vehicle && <span className="summary-rate">Bds${vehicle.rate}/day</span>}
+          </div>
+          <div className="summary-hero-dates">
+            <div>
+              <span className="summary-hero-label">Pick-up</span>
+              <strong>{formatBookingDate(booking.pickupDate)}{booking.pickupTime ? `, ${booking.pickupTime}` : ''}</strong>
+            </div>
+            <div>
+              <span className="summary-hero-label">Return</span>
+              <strong>{formatBookingDate(booking.returnDate)}{booking.returnTime ? `, ${booking.returnTime}` : ''}</strong>
+            </div>
+          </div>
+          {booking.totalDays ? <span className="summary-days">{booking.totalDays} rental day{booking.totalDays === 1 ? '' : 's'}</span> : null}
+          <p className="summary-hero-note">Rental days counted in 24-hour blocks from pick-up time.</p>
         </div>
-      </Card>
+      </section>
 
-      {/* Licence Photo Preview */}
+      {groups.map((group) => {
+        const rows = group.rows.filter(([, value]) => value);
+        if (!rows.length) return null;
+        return (
+          <section key={group.title} className="summary-group" aria-label={group.title}>
+            <div className="summary-group-head">
+              <h3>{group.title}</h3>
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(group.step)} className="summary-group-edit" aria-label={`Edit ${group.title}`}>Edit</button>
+              )}
+            </div>
+            {rows.map(([label, value]) => (
+              <div key={label} className="summary-group-row">
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+
       {capturedPhotoPreview && (
-        <Card className="border-4 border-bau-yellow" aria-labelledby="license-photo-heading">
-          <h3 id="license-photo-heading" className="text-2xl font-bold text-uppercase mb-lg">Licence Photo</h3>
-          <p className="text-sm text-bau-gray mb-md">
+        <section className="summary-group" aria-labelledby="license-photo-heading">
+          <div className="summary-group-head"><h3 id="license-photo-heading">Licence Photo</h3></div>
+          <p className="summary-photo-note">
             {booking.licensePhotoUrl && !booking.licensePhotoUrl.startsWith('data:')
               ? 'Your licence photo was saved during the scan and is attached to this booking.'
               : 'Your licence photo will be uploaded when you confirm this booking.'}
           </p>
-          <img
-            src={capturedPhotoPreview}
-            alt="Preview of your captured driver's licence photo"
-            style={{ maxHeight: '200px', borderRadius: '8px', border: '2px solid var(--color-yellow)', display: 'block', margin: '0 auto' }}
-          />
-        </Card>
+          <img src={capturedPhotoPreview} alt="Preview of your captured driver's licence photo" className="summary-photo" />
+        </section>
       )}
 
-      <Card className="border-4 border-bau-black" aria-labelledby="payment-heading">
-        <h3 id="payment-heading" className="text-2xl font-bold text-uppercase mb-lg">Payment &amp; Cancellation</h3>
-        <ul className="text-left space-y-sm text-sm">
-          <li><strong>Pay at pick-up</strong> — cash or card accepted. No card is taken online.</li>
-          <li>A valid credit or debit card must be presented at pick-up for the security deposit; the deposit amount is confirmed with you before pick-up and released on satisfactory return.</li>
-          <li><strong>Free cancellation</strong> up to 24 hours before pick-up; less than 24 hours is a 50% charge (see Terms).</li>
-        </ul>
-      </Card>
+      <section className="summary-payment" aria-labelledby="payment-heading">
+        <h3 id="payment-heading">Payment</h3>
+        <p><strong>Pay at pick-up</strong> — cash or card. No card taken online. Free cancellation up to 24 hours before pick-up. Driver age 21+.</p>
+        <p>A valid credit or debit card must be presented at pick-up for the security deposit; the deposit amount is confirmed with you before pick-up and released on satisfactory return.</p>
+      </section>
 
-      <Card className="bg-bau-black text-white p-2xl border-4 border-bau-yellow" aria-label={`Total cost: ${booking.totalCost} Barbados dollars`}>
-        <p className="text-sm text-uppercase opacity-75 mb-sm">Total Cost (BBD)</p>
-        <p className="text-4xl font-extrabold text-bau-yellow">Bds${booking.totalCost}</p>
+      <section className="summary-total" aria-label={`Total cost: ${booking.totalCost} Barbados dollars`}>
+        <div className="summary-total-top">
+          <span>Total</span>
+          <strong>Bds${booking.totalCost}</strong>
+        </div>
         {vehicle && booking.totalDays ? (
-          <p className="text-sm opacity-75 mt-sm">
-            {booking.totalDays} day{booking.totalDays === 1 ? '' : 's'} × Bds${vehicle.rate}/day = Bds${booking.totalCost}.
-            Rental days are counted in 24-hour periods from your pickup time:
-            same-day return = 1 day, exactly 24 hours = 1 day, past 24 hours
-            starts another rental day.
-          </p>
+          <p>{booking.totalDays} day{booking.totalDays === 1 ? '' : 's'} × Bds${vehicle.rate}/day</p>
         ) : null}
-      </Card>
+      </section>
     </div>
   );
 }

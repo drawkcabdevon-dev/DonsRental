@@ -20,6 +20,11 @@ interface AvailabilityCalendarProps {
   selectedPickup?: string;
   selectedReturn?: string;
   onClear?: () => void;
+  // Issue #58: booked dates are per vehicle. The shared calendar is
+  // filtered to the selected vehicle so another car's bookings do
+  // not block this one; no customer details are ever shown.
+  vehicleId?: string;
+  vehicleName?: string;
 }
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -35,6 +40,8 @@ export function AvailabilityCalendar({
   selectedPickup,
   selectedReturn,
   onClear,
+  vehicleId,
+  vehicleName,
 }: AvailabilityCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(() => parseISODate(selectedPickup) || new Date());
   const [bookedDates, setBookedDates] = useState<Set<string>>(new Set());
@@ -78,6 +85,7 @@ export function AvailabilityCalendar({
           toDateStr(firstDay),
           toDateStr(lastDay),
           controller.signal,
+          vehicleId,
         );
         if (!controller.signal.aborted) {
           setBookedDates(new Set(data.bookedDates || []));
@@ -98,7 +106,7 @@ export function AvailabilityCalendar({
 
     fetchAvailability();
     return () => controller.abort();
-  }, [currentMonth]);
+  }, [currentMonth, vehicleId]);
 
   // GSAP month transition
   useGSAP(() => {
@@ -447,6 +455,12 @@ export function AvailabilityCalendar({
           );
         })}
       </div>
+
+      {vehicleName && (
+        <p className="calendar-vehicle-label">
+          Showing booked dates for <strong>{vehicleName}</strong> only.
+        </p>
+      )}
 
       {/* Legend + actions */}
       <div className="calendar-legend">

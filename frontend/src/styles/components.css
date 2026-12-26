@@ -4088,3 +4088,26 @@ input[type="file"]::file-selector-button {
   .chat-widget { bottom: 16px; right: 16px; }
   .chat-toggle { width: 48px; height: 48px; }
 }
+
+/* Fabian fixes 8-11 + package fit + issue #58 label (2026-12-26) */
+.package-fit-note{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#fff7cc;border:2px solid var(--color-charcoal);padding:14px 16px;margin-top:16px;font-weight:600}
+.package-fit-btn{background:var(--color-yellow);border:2px solid var(--color-charcoal);padding:8px 14px;font-weight:800;cursor:pointer;min-height:44px}
+.calendar-vehicle-label{margin:12px 0 0;font-size:var(--font-size-sm)}
+.step-heading{scroll-margin-top:96px}
+.booking-page .step-container{scroll-margin-top:96px}
+@media(max-width:640px){
+  /* 8: date/time fields never overflow; one column, inputs shrink */
+  .form-row-2{grid-template-columns:1fr}
+  .form-row-2 input,.step-form-fields input{max-width:100%;min-width:0}
+  input[type="time"],input[type="date"]{min-width:0;width:100%}
+  /* 9: sticky header clears step headings/labels */
+  .step-heading{scroll-margin-top:120px}
+  /* 10: chat pill compact + safe-area, page bottom clearance */
+  .chat-widget{bottom:calc(12px + env(safe-area-inset-bottom));right:calc(12px + env(safe-area-inset-right))}
+  .chat-toggle{width:48px;height:48px}
+  body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+}
+@media(max-width:480px){
+  .checkpoint-label{font-size:9px;letter-spacing:0;overflow-wrap:normal;word-break:normal}
+  .stepper-checkpoint{gap:2px;padding-inline:1px}
+}

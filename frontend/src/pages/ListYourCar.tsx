@@ -10,6 +10,7 @@ import {
 import { Link } from 'react-router-dom';
 import '../styles/list-your-car.css';
 import { api } from '../services/api';
+import { BookingCard } from './OwnerDashboard';
 
 /* Marketplace — list-your-car landing + owner intake. Submissions POST to
  * /api/owner-inquiries. Vehicle photos (max 8) upload first; their
@@ -152,6 +153,14 @@ export function ListYourCar() {
   // Easy sign-up (Devon 2026-12-17): one short screen at a time
   // instead of one long form. Same fields, same backend submit.
   const [signupStep, setSignupStep] = useState(0);
+  const [ruleChips, setRuleChips] = useState<string[]>([]);
+  const [carChips, setCarChips] = useState<string[]>([]);
+  const [coverIndex, setCoverIndex] = useState(0);
+  const [uploadState, setUploadState] = useState<Record<string, 'uploading' | 'done' | 'failed'>>({});
+  const uploadedRef = useRef<Record<string, { url: string; path: string }>>({});
+  const [formInView, setFormInView] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const draftLoaded = useRef(false);
   const signupHeadingRef = useRef<HTMLHeadingElement>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
@@ -177,6 +186,36 @@ export function ListYourCar() {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
+  }, []);
+
+  // Draft save/restore (fields + chips + step; photos cannot persist).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('lyc-draft');
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.fields) setFields({ ...EMPTY_FIELDS, ...d.fields });
+        if (Array.isArray(d.ruleChips)) setRuleChips(d.ruleChips);
+        if (Array.isArray(d.carChips)) setCarChips(d.carChips);
+        if (Number.isInteger(d.step)) setSignupStep(Math.min(3, Math.max(0, d.step)));
+      }
+    } catch { /* ignore */ }
+    draftLoaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!draftLoaded.current || status === 'sent') return;
+    try { localStorage.setItem('lyc-draft', JSON.stringify({ fields, ruleChips, carChips, step: signupStep })); } catch { /* ignore */ }
+  }, [fields, ruleChips, carChips, signupStep, status]);
+
+  useEffect(() => {
+    const el = document.getElementById('list-your-car-form');
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => setFormInView(entries.some((e) => e.isIntersecting)),
+      { rootMargin: '-20% 0px -20% 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
   const scrollToPanel = (index: number) => {
@@ -264,20 +303,29 @@ export function ListYourCar() {
   const onPhotos = (event: ChangeEvent<HTMLInputElement>) => {
     if (status === 'sent' || status === 'sending') return;
     const picked = Array.from(event.target.files ?? []).filter((file) => file.type.startsWith('image/'));
-    setPhotos(picked.slice(0, 8));
+    setPhotos((prev) => [...prev, ...picked].slice(0, 8));
+    setPhotoError('');
     setStatus('idle');
   };
 
   const SIGNUP_STEPS: { title: string; hint: string; fields: (keyof IntakeFields)[] }[] = [
-    { title: 'About you', hint: 'So we can reach you about your car.', fields: ['ownerName', 'phone', 'email'] },
     { title: 'Your car', hint: 'Just the basics — make, model and year.', fields: ['make', 'model', 'year'] },
-    { title: 'Your rate & rules', hint: 'You set the price. Rules are optional.', fields: ['dailyRate', 'vehicleRules'] },
-    { title: 'Photos & finish', hint: 'Photos are optional here — add them now or later.', fields: [] },
+    { title: 'Rate & rules', hint: 'You set the price. Our Swift rents at Bds$120/day as a guide.', fields: ['dailyRate', 'vehicleRules'] },
+    { title: 'About you', hint: 'So we can reach you about your car.', fields: ['ownerName', 'phone', 'email'] },
+    { title: 'Photos & review', hint: 'Add photos, check everything, then submit.', fields: [] },
   ];
+  const RULE_CHIPS = ['Drivers 25+ only', 'No smoking', 'Barbados only', '2-day minimum', 'No pets'];
+  const CAR_CHIPS = ['5 seats', '7 seats', 'Automatic', 'Manual', 'Air conditioning', 'Christ Church', 'St. Michael', 'St. James', 'St. Philip'];
+  const toggleChip = (list: string[], setList: (v: string[]) => void, chip: string) =>
+    setList(list.includes(chip) ? list.filter((c) => c !== chip) : [...list, chip]);
   const lastStep = SIGNUP_STEPS.length - 1;
 
   const goToStep = (step: number) => {
-    setSignupStep(Math.max(0, Math.min(lastStep, step)));
+    const next = Math.max(0, Math.min(lastStep, step));
+    if (next === 1 && !fields.dailyRate.trim() && calcValid) {
+      setFields((prev) => (prev.dailyRate.trim() ? prev : { ...prev, dailyRate: calcRate }));
+    }
+    setSignupStep(next);
     requestAnimationFrame(() => signupHeadingRef.current?.focus());
   };
 
@@ -314,12 +362,28 @@ export function ListYourCar() {
       requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
+    if (photos.length === 0) {
+      setPhotoError('Add at least one photo of your car so renters can see it — front, side, interior and dash are ideal.');
+      return;
+    }
     setStatus('sending');
     setStatusMessage('');
     try {
+      const ordered = [photos[coverIndex], ...photos.filter((_, i) => i !== coverIndex)].filter(Boolean);
       const uploaded: { url: string; path: string }[] = [];
-      for (const photo of photos) {
-        uploaded.push(await api.uploadVehiclePhoto(await fileToJpegDataUrl(photo)));
+      for (const photo of ordered) {
+        const key = `${photo.name}-${photo.size}`;
+        if (uploadedRef.current[key]) { uploaded.push(uploadedRef.current[key]); continue; }
+        setUploadState((prev) => ({ ...prev, [key]: 'uploading' }));
+        try {
+          const result = await api.uploadVehiclePhoto(await fileToJpegDataUrl(photo));
+          uploadedRef.current[key] = result;
+          setUploadState((prev) => ({ ...prev, [key]: 'done' }));
+          uploaded.push(result);
+        } catch (uploadErr) {
+          setUploadState((prev) => ({ ...prev, [key]: 'failed' }));
+          throw new Error(`"${photo.name}" did not upload. Check your connection and submit again — photos already uploaded are kept, only the failed one retries.`);
+        }
       }
       const result = await api.submitOwnerInquiry({
         ownerName: fields.ownerName.trim(),
@@ -329,16 +393,17 @@ export function ListYourCar() {
         model: fields.model.trim(),
         year: Number(fields.year),
         registration: '',
-        location: '',
+        location: carChips.filter((c) => c.startsWith('St.') || c === 'Christ Church').join(', '),
         dailyRate: Number(fields.dailyRate),
-        notes: '',
-        vehicleRules: fields.vehicleRules.trim(),
+        notes: carChips.length ? `Car details: ${carChips.join(', ')}` : '',
+        vehicleRules: [...ruleChips, fields.vehicleRules.trim()].filter(Boolean).join('. '),
         photoCount: uploaded.length,
         photoUrls: uploaded.map((u) => u.url),
         photoPaths: uploaded.map((u) => u.path),
       });
       setStatus('sent');
-      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). We will be in touch about listing your car.${uploaded.length ? ` ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} uploaded.` : ''}`);
+      try { localStorage.removeItem('lyc-draft'); } catch { /* ignore */ }
+      setStatusMessage(`Thanks — your details are in (ref ${result.inquiryId}). ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} uploaded. What happens next: Devon reviews your car, rate and photos and approves it before anything is listed — your car is not live yet. He checks the details match the photos and the rate works, then contacts you on WhatsApp at ${fields.phone.trim()} to confirm listing. Questions meanwhile? WhatsApp (246) 268-2842.`);
     } catch (err) {
       setStatus('error');
       setStatusMessage(err instanceof Error ? err.message : 'Submission failed. Please try again.');
@@ -697,6 +762,69 @@ export function ListYourCar() {
         </div>
       </div>
 
+
+      {/* ── Owner dashboard example ──────────────────── */}
+      <section className="lyc-section lyc-owner-example" aria-labelledby="lyc-owner-example-heading">
+        <Reveal>
+          <p className="lyc-eyebrow">Owner dashboard</p>
+          <h2 id="lyc-owner-example-heading">See your owner dashboard</h2>
+          <p className="lyc-section-lede">
+            This is exactly what you see when tracking your rentals — example screens with
+            example details, so you know what you are signing up for.
+          </p>
+        </Reveal>
+        <div className="lyc-phone-row" tabIndex={0} aria-label="Example owner dashboard screens — swipe sideways">
+          <figure className="lyc-phone">
+            <span className="lyc-example-chip">Example</span>
+            <div className="lyc-phone-screen">
+              <p className="lyc-phone-title">Owner dashboard</p>
+              <p className="lyc-phone-sub">owner@example.com</p>
+              <div className="lyc-phone-stats">
+                <div><span>Bookings</span><strong>12</strong></div>
+                <div><span>You earned</span><strong>Bds$1,224</strong></div>
+                <div><span>Upcoming</span><strong>2</strong></div>
+                <div><span>Pending</span><strong>1</strong></div>
+              </div>
+              <img src="/vehicle.webp" alt="Example listed car" className="lyc-phone-car" />
+              <p className="lyc-phone-car-name">2019 Suzuki Swift</p>
+              <p className="lyc-phone-sub">Bds$120/day · Listed on site</p>
+              <p className="lyc-phone-toggle">Available for rent <span className="lyc-toggle-on" aria-hidden="true" /></p>
+            </div>
+            <figcaption>Track bookings &amp; earnings</figcaption>
+          </figure>
+          <figure className="lyc-phone">
+            <span className="lyc-example-chip">Example</span>
+            <div className="lyc-phone-screen lyc-phone-screen-card">
+              <p className="lyc-phone-title">Rental requests</p>
+              <BookingCard
+                refLabel="BK-EXAMPLE"
+                b={{ bookingId: 'BK-EXAMPLE', vehicleName: '2019 Suzuki Swift', customerName: 'Example Renter', pickupDate: '2027-01-10', pickupTime: '09:00', returnDate: '2027-01-13', returnTime: '09:00', pickupLocation: 'Airport', totalCost: '360', totalDays: '3', status: 'Pending', ownerPayout: 306, commission: 54 }}
+                actions={<span className="lyc-example-actions"><button type="button" disabled>Accept</button><button type="button" disabled>Decline</button></span>}
+              />
+              <p className="lyc-phone-sub">Respond by the time shown on the request. Nothing is booked until you accept.</p>
+            </div>
+            <figcaption>Approve every request</figcaption>
+          </figure>
+          <figure className="lyc-phone">
+            <span className="lyc-example-chip">Example</span>
+            <div className="lyc-phone-screen">
+              <p className="lyc-phone-title">Earnings by month</p>
+              <table className="lyc-phone-table">
+                <thead><tr><th>Month</th><th>Gross</th><th>Your 85%</th></tr></thead>
+                <tbody>
+                  <tr><td>Example month</td><td>Bds$720</td><td>Bds$612</td></tr>
+                  <tr><td>Example month</td><td>Bds$720</td><td>Bds$612</td></tr>
+                </tbody>
+              </table>
+              <p className="lyc-phone-total">Example total <strong>Bds$1,224</strong></p>
+              <button type="button" className="lyc-phone-csv" disabled>Export CSV</button>
+              <p className="lyc-phone-sub">A monthly record for your books, banking and accounting.</p>
+            </div>
+            <figcaption>Monthly record for your books</figcaption>
+          </figure>
+        </div>
+      </section>
+
       {/* ── Intake form ──────────────────────────────── */}
       <section className="lyc-section lyc-form-section" id="list-your-car-form" aria-labelledby="lyc-form-heading">
         <Reveal>
@@ -737,7 +865,7 @@ export function ListYourCar() {
               </p>
             )}
 
-            {signupStep === 0 && (
+            {signupStep === 2 && (
               <fieldset>
                 <legend className="lyc-visually-hidden">About you</legend>
                 <div className="lyc-grid">
@@ -767,7 +895,7 @@ export function ListYourCar() {
               </fieldset>
             )}
 
-            {signupStep === 1 && (
+            {signupStep === 0 && (
               <fieldset>
                 <legend className="lyc-visually-hidden">Your car</legend>
                 <div className="lyc-grid">
@@ -787,10 +915,16 @@ export function ListYourCar() {
                     {fieldError('year')}
                   </div>
                 </div>
+                <p className="lyc-chip-label">Car details <span className="lyc-optional">(optional — tap any that apply)</span></p>
+                <div className="lyc-chips">
+                  {CAR_CHIPS.map((chip) => (
+                    <button key={chip} type="button" className={`lyc-chip${carChips.includes(chip) ? ' lyc-chip-on' : ''}`} aria-pressed={carChips.includes(chip)} onClick={() => toggleChip(carChips, setCarChips, chip)}>{chip}</button>
+                  ))}
+                </div>
               </fieldset>
             )}
 
-            {signupStep === 2 && (
+            {signupStep === 1 && (
               <fieldset>
                 <legend className="lyc-visually-hidden">Your rate and rules</legend>
                 <div className="lyc-grid">
@@ -805,11 +939,18 @@ export function ListYourCar() {
                         (85%) after the 15% commission.
                       </p>
                     )}
+                    <p className="lyc-hint">Guide: our own Suzuki Swift rents at Bds$120/day.</p>
                     {fieldError('dailyRate')}
                   </div>
                   <div className="lyc-field lyc-field-wide">
+                    <p className="lyc-chip-label">Rules <span className="lyc-optional">(tap any that apply)</span></p>
+                    <div className="lyc-chips">
+                      {RULE_CHIPS.map((chip) => (
+                        <button key={chip} type="button" className={`lyc-chip${ruleChips.includes(chip) ? ' lyc-chip-on' : ''}`} aria-pressed={ruleChips.includes(chip)} onClick={() => toggleChip(ruleChips, setRuleChips, chip)}>{chip}</button>
+                      ))}
+                    </div>
                     <label htmlFor="lyc-vehicleRules">
-                      Rules for your vehicle <span className="lyc-optional">(optional)</span>
+                      Anything else? <span className="lyc-optional">(optional note)</span>
                     </label>
                     <textarea
                       {...inputProps('vehicleRules')}
@@ -827,7 +968,7 @@ export function ListYourCar() {
                 <div className="lyc-grid">
                   <div className="lyc-field lyc-field-wide">
                     <label htmlFor="lyc-photos">
-                      Photos of the car <span className="lyc-optional">(optional here)</span>
+                      Photos of the car
                     </label>
                     <div className="lyc-photo-drop">
                       <input
@@ -840,33 +981,45 @@ export function ListYourCar() {
                         aria-describedby="lyc-photos-hint"
                       />
                       <p className="lyc-hint" id="lyc-photos-hint">
-                        Up to 8 photos. They upload when you submit and are used to present
-                        your car to renters.
+                        Up to 8 photos — front, side, interior and dash are ideal. Tap
+                        "Cover" on the photo renters see first. They upload when you submit.
                       </p>
                     </div>
+                    {photoError && <p className="lyc-error" role="alert">{photoError}</p>}
                     {photoPreviews.length > 0 && (
                       <ul className="lyc-photo-list">
-                        {photoPreviews.map((photo) => (
-                          <li key={photo.name}>
+                        {photoPreviews.map((photo, i) => {
+                          const file = photos[i];
+                          const state = file ? uploadState[`${file.name}-${file.size}`] : undefined;
+                          return (
+                          <li key={`${photo.name}-${i}`}>
                             <img src={photo.url} alt="" width={96} height={72} loading="lazy" decoding="async" />
-                            <span>{photo.name}</span>
+                            <span>{photo.name}{state === 'uploading' ? ' — uploading…' : state === 'done' ? ' — uploaded ✓' : state === 'failed' ? ' — failed, will retry on submit' : ''}</span>
+                            <button type="button" className={`lyc-photo-cover${coverIndex === i ? ' lyc-chip-on' : ''}`} aria-pressed={coverIndex === i} onClick={() => setCoverIndex(i)}>{coverIndex === i ? 'Cover ✓' : 'Cover'}</button>
+                            <button type="button" className="lyc-photo-remove" aria-label={`Remove ${photo.name}`} onClick={() => { setPhotos((prev) => prev.filter((_, j) => j !== i)); if (coverIndex >= i) setCoverIndex(0); }}>Remove</button>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     )}
                   </div>
                 </div>
                 <div className="lyc-signup-review">
                   <p className="lyc-signup-review-head">Check your details</p>
-                  <dl>
-                    <div><dt>You</dt><dd>{fields.ownerName} · {fields.phone} · {fields.email} <button type="button" onClick={() => goToStep(0)}>Edit</button></dd></div>
-                    <div><dt>Car</dt><dd>{fields.year} {fields.make} {fields.model} <button type="button" onClick={() => goToStep(1)}>Edit</button></dd></div>
-                    <div><dt>Rate</dt><dd>Bds${fields.dailyRate} a day{ownerKeeps !== null ? ` — you keep Bds$${ownerKeeps.toFixed(0)} (85%)` : ''} <button type="button" onClick={() => goToStep(2)}>Edit</button></dd></div>
-                    {fields.vehicleRules.trim() && (
-                      <div><dt>Rules</dt><dd>{fields.vehicleRules.trim()}</dd></div>
-                    )}
-                    <div><dt>Photos</dt><dd>{photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} ready` : 'None yet — you can add them later'}</dd></div>
-                  </dl>
+                  {photoPreviews[coverIndex] && <img className="lyc-review-thumb" src={photoPreviews[coverIndex].url} alt="Your car cover photo" />}
+                  {[
+                    { title: 'Your car', step: 0, rows: [['Car', `${fields.year} ${fields.make} ${fields.model}`], ['Details', carChips.join(', ')]] },
+                    { title: 'Rate & rules', step: 1, rows: [['Rate', `Bds$${fields.dailyRate} a day${ownerKeeps !== null ? ` — you keep Bds$${ownerKeeps.toFixed(0)} (85%)` : ''}`], ['Rules', [...ruleChips, fields.vehicleRules.trim()].filter(Boolean).join('. ')]] },
+                    { title: 'About you', step: 2, rows: [['Name', fields.ownerName], ['WhatsApp', fields.phone], ['Email', fields.email]] },
+                    { title: 'Photos', step: 3, rows: [['Photos', photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} ready` : 'None yet — at least one is needed']] },
+                  ].map((group) => (
+                    <section key={group.title} className="lyc-review-group" aria-label={group.title}>
+                      <div className="lyc-review-group-head"><h4>{group.title}</h4><button type="button" onClick={() => goToStep(group.step)}>Edit</button></div>
+                      {group.rows.filter(([, v]) => v).map(([label, value]) => (
+                        <div key={label} className="lyc-review-row"><span>{label}</span><strong>{value}</strong></div>
+                      ))}
+                    </section>
+                  ))}
                 </div>
               </fieldset>
             )}
@@ -901,6 +1054,34 @@ export function ListYourCar() {
           Just here to rent? <Link to="/book">Book the Swift instead</Link>.
         </p>
       </section>
+
+      {!formInView && status !== 'sent' && (
+        <div className="lyc-sticky-bar" role="region" aria-label="List your car">
+          <div className="lyc-sticky-info">
+            <span>Example: Bds$120/day</span>
+            <strong>You keep Bds$102</strong>
+          </div>
+          <a className="lyc-sticky-cta" href="#list-your-car-form">List your car</a>
+        </div>
+      )}
+      {formInView && status !== 'sent' && (
+        <div className="lyc-sticky-bar" role="region" aria-label="Sign-up progress">
+          <div className="lyc-sticky-info">
+            <span>Step {signupStep + 1} of {SIGNUP_STEPS.length} — {SIGNUP_STEPS[signupStep].title}</span>
+            <strong>{ownerKeeps !== null ? `You keep Bds$${ownerKeeps.toFixed(0)}/day (85%)` : 'You keep 85%'}</strong>
+          </div>
+          {signupStep > 0 && (
+            <button type="button" className="lyc-sticky-back" onClick={() => goToStep(signupStep - 1)} disabled={status === 'sending'}>Back</button>
+          )}
+          <button type="button" className="lyc-sticky-cta" disabled={status === 'sending'}
+            onClick={() => {
+              if (signupStep < lastStep) { continueSignup(); return; }
+              document.querySelector<HTMLFormElement>('.lyc-signup')?.requestSubmit();
+            }}>
+            {signupStep < lastStep ? 'Continue' : status === 'sending' ? 'Submitting…' : 'Submit'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

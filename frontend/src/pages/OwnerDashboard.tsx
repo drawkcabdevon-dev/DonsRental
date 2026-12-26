@@ -345,6 +345,15 @@ export function OwnerDashboard() {
         </span> : undefined} />
     )) : <p>No leads yet.</p>)}
 
+    {pending.length > 0 && tab !== 'leads' && (
+      <div className="home-sticky-bar" role="region" aria-label="Pending rental requests">
+        <div className="lyc-sticky-info">
+          <span>Rental requests</span>
+          <strong>{pending.length} request{pending.length === 1 ? '' : 's'} waiting</strong>
+        </div>
+        <button type="button" className="lyc-sticky-cta" onClick={() => setTab('leads')}>Review</button>
+      </div>
+    )}
     {tab === 'bookings' && <>
       <Card><h3>Earnings by month</h3>
         {Object.keys(monthly).length ? Object.entries(monthly).sort().reverse().map(([month, m]) => (

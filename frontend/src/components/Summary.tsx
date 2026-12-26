@@ -20,9 +20,9 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
   const reviewItems = [
     { label: 'Vehicle', value: vehicle?.name || booking.vehicleName || booking.vehicleId, step: 1 },
     { label: 'Pick-up', value: [formatBookingDate(booking.pickupDate), booking.pickupTime].filter(Boolean).join(' at '), step: 2 },
-    { label: 'Pick-up Location', value: booking.pickupLocation, step: 2 },
+    { label: 'Pick-up Location', value: booking.pickupLocation, step: 5 },
     { label: 'Return', value: [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at '), step: 2 },
-    { label: 'Drop-off Location', value: booking.dropoffLocation || booking.pickupLocation, step: 2 },
+    { label: 'Drop-off Location', value: booking.dropoffLocation || booking.pickupLocation, step: 5 },
     { label: 'Duration', value: booking.totalDays ? `${booking.totalDays} day(s)` : '', step: 2 },
     { label: 'Your Name', value: booking.customerName, step: 4 },
     { label: 'Email', value: booking.customerEmail, step: 4 },

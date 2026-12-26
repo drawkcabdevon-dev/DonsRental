@@ -32,6 +32,16 @@ interface Booking {
 interface OwnerInquiry { inquiryId:string; status:string; createdAt:string; ownerName:string; phone:string; email:string; make:string; model:string; year:string; registration:string; location:string; dailyRate:string; notes:string; vehicleRules?:string; photos:string[]; verified?:boolean; showOnSite?:boolean; onSite?:boolean; blockedReasons?:string[]; }
 type SortKey = 'bookingId' | 'customerName' | 'vehicleId' | 'pickupDate' | 'returnDate' | 'totalDays' | 'totalCost';
 
+// Stable colour per vehicle so the shared calendar/bookings read
+// per-vehicle at a glance (issue #58). Colour is a label aid only;
+// the vehicle name is always shown as text too.
+function vehicleColour(vehicleId: string): string {
+  const palette = ['#ffc61a', '#2e9e6b', '#3a86ff', '#ff7b54', '#9b5de5', '#00b4d8'];
+  let hash = 0;
+  for (const ch of vehicleId || '') hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return palette[hash % palette.length];
+}
+
 export function AdminDashboard() {
   const [adminEmail, setAdminEmail] = useState('');
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -40,6 +50,7 @@ export function AdminDashboard() {
   const [authenticated, setAuthenticated] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [search, setSearch] = useState('');
+  const [vehicleFilter, setVehicleFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('pickupDate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -221,11 +232,12 @@ export function AdminDashboard() {
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     const result = bookings.filter((b) =>
-      !q ||
+      (!vehicleFilter || b.vehicleId === vehicleFilter) &&
+      (!q ||
       b.bookingId?.toLowerCase().includes(q) ||
       b.customerName?.toLowerCase().includes(q) ||
       b.customerEmail?.toLowerCase().includes(q) ||
-      b.vehicleId?.toLowerCase().includes(q)
+      b.vehicleId?.toLowerCase().includes(q))
     );
     result.sort((a, b) => {
       const aVal = a[sortKey] ?? '';
@@ -236,7 +248,7 @@ export function AdminDashboard() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return result;
-  }, [bookings, search, sortKey, sortDir]);
+  }, [bookings, search, vehicleFilter, sortKey, sortDir]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -448,6 +460,20 @@ export function AdminDashboard() {
             <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-bold)', textTransform: 'uppercase', margin: 0 }}>
               All Bookings ({filtered.length})
             </h2>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontWeight: 'var(--font-weight-bold)', textTransform: 'uppercase', fontSize: 'var(--font-size-xs)' }}>
+              Vehicle
+              <select
+                value={vehicleFilter}
+                onChange={(e) => setVehicleFilter(e.target.value)}
+                aria-label="Filter bookings by vehicle"
+                style={{ padding: 'var(--space-2) var(--space-3)', fontFamily: 'var(--font-sans)', fontSize: 'var(--font-size-sm)', border: '2px solid var(--color-charcoal)', borderRadius: 'var(--radius-2)', backgroundColor: 'var(--color-background)' }}
+              >
+                <option value="">All vehicles</option>
+                {Array.from(new Map(bookings.map((b) => [b.vehicleId, b.vehicleName || b.vehicleId])).entries()).map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+            </label>
             <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
               <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-medium-gray)' }} />
               <input
@@ -510,7 +536,12 @@ export function AdminDashboard() {
                         </div>
                         <div style={{ color: 'var(--color-dark-gray)', fontSize: 'var(--font-size-xs)' }}>{booking.customerEmail}</div>
                       </td>
-                      <td style={{ padding: 'var(--space-3) var(--space-4)', textTransform: 'uppercase', fontWeight: 'var(--font-weight-semibold)' }}>{booking.vehicleId}</td>
+                      <td style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--font-weight-semibold)' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', flexShrink: 0, border: '2px solid var(--color-charcoal)', backgroundColor: vehicleColour(booking.vehicleId) }} />
+                          {booking.vehicleName || booking.vehicleId}
+                        </span>
+                      </td>
                       <td style={{ padding: 'var(--space-3) var(--space-4)' }}>
                         <div>{booking.pickupDate}</div>
                         <div style={{ color: 'var(--color-dark-gray)', fontSize: 'var(--font-size-xs)' }}>{booking.pickupTime}</div>

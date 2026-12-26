@@ -188,11 +188,11 @@ export const api = {
   // Booked dates for a calendar month. Goes through API_BASE (not a
   // root-relative /api path) so the GitHub Pages preview reaches the
   // live API instead of github.io.
-  async checkAvailabilityBatch(startDate: string, endDate: string, signal?: AbortSignal): Promise<{ bookedDates: string[] }> {
+  async checkAvailabilityBatch(startDate: string, endDate: string, signal?: AbortSignal, vehicleId?: string): Promise<{ bookedDates: string[] }> {
     const response = await fetchWithTimeout(`${API_BASE}/check-availability-batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ startDate, endDate }),
+      body: JSON.stringify({ startDate, endDate, vehicleId: vehicleId || '' }),
       signal,
     });
     if (!response.ok) throw new Error('Availability check failed');

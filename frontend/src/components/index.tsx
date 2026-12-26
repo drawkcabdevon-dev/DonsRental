@@ -432,10 +432,10 @@ export function ChatWidget() {
         return;
       }
       if (stage === 'idle' && /insurance/i.test(msg)) {
-        reply('The car is insured and the driver is insured.', INITIAL_SUGGESTIONS); return;
+        reply('Yes — basic insurance is included in the Bds$120/day rate for our Suzuki Swift. An excess may apply if there is damage or theft.', INITIAL_SUGGESTIONS); return;
       }
       if (stage === 'idle' && /weekend|weekly|special|package|discount/i.test(msg)) {
-        reply('Our Suzuki Swift packages are: 2-Day Rental Bds$240, 5-Day Rental Bds$460 and 7-Day Rental Bds$650. Other durations are Bds$120/day, counted in 24-hour periods from your exact pick-up time to your exact return time. Tell me those dates and times and I\'ll show the calculation.', INITIAL_SUGGESTIONS); return;
+        reply('We quote our Suzuki Swift at the standard Bds$120/day, counted in 24-hour periods from your exact pick-up time to your exact return time. Tell me those dates and times and I\'ll show the calculation.', INITIAL_SUGGESTIONS); return;
       }
       if (stage === 'idle' && /tell me about the car|about the car|what car|which car|daily rate|what.*rate/i.test(msg)) {
         reply('Our car is a Suzuki Swift — automatic, air-conditioned, seats five — at Bds$120/day. We recommend a 2-day minimum, but 1-day bookings are welcome. What pick-up and return dates and times do you need? (e.g. Dec 20 at 9am to Dec 22 at 9am)', ['Book the Suzuki Swift', 'Start over']); return;
@@ -549,7 +549,6 @@ export function ChatWidget() {
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           )}
         </svg>
-        {!isOpen && <span>Chat</span>}
               </button>
 
       <div className="chat-window">

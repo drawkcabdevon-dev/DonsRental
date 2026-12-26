@@ -90,7 +90,7 @@ function AnimCounter({ target, prefix = '', suffix = '' }: { target: number; pre
 }
 
 /* ─── Marquee ──────────────────────────────────────── */
-const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
+const MARQUEE = ['Airport Pickup', 'Guest Booking', '24/7 Online', 'Pay At Pick-up', 'Insurance Included', 'Barbados Fleet', 'Owner-Listed Cars', 'Fast & Easy'];
 function Marquee() {
   const reduced = useReducedMotion();
   const itemStyle: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--color-black)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' };
@@ -298,9 +298,8 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => { api.getVehicles().then(setVehicles).catch(() => {}); }, []);
-  const [heroPickup, setHeroPickup] = useState(() => sessionStorage.getItem('heroPickup') || '');
-  const [heroReturn, setHeroReturn] = useState(() => sessionStorage.getItem('heroReturn') || '');
-  useEffect(() => { sessionStorage.setItem('heroPickup', heroPickup); sessionStorage.setItem('heroReturn', heroReturn); }, [heroPickup, heroReturn]);
+  const [heroPickup, setHeroPickup] = useState('');
+  const [heroReturn, setHeroReturn] = useState('');
   const [availChecking, setAvailChecking] = useState(false);
   const [availMessage, setAvailMessage] = useState('');
   const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean | null }[] | null>(null);
@@ -347,7 +346,6 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
     if (heroPickup) q.set('pickup', heroPickup);
     if (heroReturn) q.set('return', heroReturn);
     q.set('vehicle', vehicleId);
-    q.set('from', 'widget');
     navigate(`/book?${q.toString()}`);
   };
 
@@ -441,7 +439,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           <div style={{ height: 4, backgroundColor: 'var(--color-yellow)', margin: 'var(--space-6) auto', maxWidth: 200, transformOrigin: 'center' }} />
 
           <p style={{ fontSize: 'clamp(0.85rem, 1.5vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', marginBottom: 'var(--space-10)', fontFamily: 'var(--font-mono)' }}>
-            Online Booking · Pay At Pick-Up · Free Cancellation Up To 24 Hours Before Pickup · Age 21+
+            Online Booking · Pay At Pick-Up · Free Cancellation To 24 Hours · Age 21+
           </p>
 
           {/* CTA buttons */}
@@ -480,7 +478,6 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
                   return (
                     <div className="hero-avail-result hero-avail-yes" role="status">
                       <strong>Good news — the Suzuki Swift is available for those dates.</strong>
-                      {(() => { const days = Math.round((new Date(heroReturn).getTime() - new Date(heroPickup).getTime()) / 86400000); const pkg = ({2:240,5:460,7:650} as Record<number,number>)[days]; const cost = pkg ?? days * 120; return <span>Estimated cost: {days} day{days===1?'':'s'} = Bds${cost}{pkg && cost < days*120 ? ` (package price)` : ` at Bds$120/day`}. Exact times confirmed in booking.</span>; })()}
                       <button type="button" onClick={() => bookVehicle('v1')}>Book the Swift</button>
                     </div>
                   );
@@ -714,10 +711,10 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           >
             <motion.div
               className="profile-modal"
-              initial={{ opacity: 0, scale: 0.92, y: 36 }}
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -24 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
             >
               <button className="profile-modal-close" onClick={() => setShowProfileModal(false)} aria-label="Close">✕</button>
@@ -733,7 +730,7 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
               </ul>
               <div className="profile-modal-actions">
                 <div id="landing-google-signin" style={{ width: '100%' }}></div>
-                <button className="profile-modal-skip" onClick={() => { setShowProfileModal(false); window.setTimeout(onBookNow, 280); }}>
+                <button className="profile-modal-skip" onClick={() => { setShowProfileModal(false); onBookNow(); }}>
                   Continue as guest →
                 </button>
               </div>

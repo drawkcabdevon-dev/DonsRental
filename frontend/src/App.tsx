@@ -57,9 +57,7 @@ function App() {
   // the landing nav (bolt).
   const isLandingPage = !['/admin', '/terms', '/privacy', '/list-your-car', '/owner', '/owner/auth', '/book'].includes(location.pathname)
     && !location.pathname.startsWith('/owner/leads/');
-  const widgetEntryInit = (() => { const q = new URLSearchParams(location.search); return q.get('from') === 'widget' && Boolean(q.get('vehicle')) && Boolean(parseISODate(q.get('pickup') || undefined)) && Boolean(parseISODate(q.get('return') || undefined)); })();
-  const [widgetEntry, setWidgetEntry] = useState(widgetEntryInit);
-  const [step, setStep] = useState<BookingStep>(widgetEntryInit ? 2 : 1);
+  const [step, setStep] = useState<BookingStep>(1);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +74,7 @@ function App() {
   }>({ status: 'idle', message: '', extractedCount: 0 });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const [dateAvailability, setDateAvailability] = useState<{ available: boolean; loading: boolean; message: string }>({ available: true, loading: false, message: '' });
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [user, setUser] = useState<{ email: string; name: string; googleId: string } | null>(null);
@@ -87,6 +86,7 @@ function App() {
   const step3Ref = useStepTransition(`step-3-${step}`);
   const step4Ref = useStepTransition(`step-4-${step}`);
   const step5Ref = useStepTransition(`step-5-${step}`);
+  const step6Ref = useStepTransition(`step-6-${step}`);
   const confirmRef = useStepTransition(`confirm-${bookingRef}`);
 
   const addToast = useCallback((type: Toast['type'], message: string) => {
@@ -106,7 +106,7 @@ function App() {
       pickupDate: parseISODate(pickup) ? pickup : undefined,
       returnDate: parseISODate(ret) ? ret : undefined,
       pickupTime: '09:00',
-      returnTime: '09:00',
+      returnTime: '17:00',
       pickupLocation: '',
       dropoffLocation: '',
       totalDays: 0,
@@ -130,9 +130,7 @@ function App() {
       pickupDate: parseISODate(pickup) ? pickup : prev.pickupDate,
       returnDate: parseISODate(ret) ? ret : prev.returnDate,
       vehicleId: vehicle || prev.vehicleId,
-      selectedPackage: (parseISODate(pickup) || parseISODate(ret)) ? undefined : prev.selectedPackage,
     }));
-    if (q.get('from') === 'widget' && vehicle && parseISODate(pickup) && parseISODate(ret)) { setWidgetEntry(true); setStep((prev) => (prev === 1 ? 2 : prev)); }
     if (parseISODate(pickup)) setTypedPickup(typedDateValue(pickup));
     if (parseISODate(ret)) setTypedReturn(typedDateValue(ret));
   }, [location.pathname, location.search]);
@@ -141,23 +139,11 @@ function App() {
     // Selecting a package only records the duration; it never invents
     // dates. Tap again to clear. Package price applies only when the
     // chosen dates match the package duration (see calculateTotalCost).
-    setBooking((prev) => {
-      const clearing = prev.selectedPackage === pkg.id;
-      let returnDate = prev.returnDate;
-      if (!clearing && prev.pickupDate) {
-        const d = new Date(`${prev.pickupDate}T12:00:00`);
-        d.setDate(d.getDate() + pkg.days);
-        returnDate = d.toISOString().slice(0, 10);
-        setTypedReturn(typedDateValue(returnDate));
-      }
-      return {
-        ...prev,
-        selectedPackage: clearing ? undefined : pkg.id,
-        vehicleId: prev.vehicleId || 'v1',
-        returnDate,
-        returnTime: prev.pickupTime || '09:00',
-      };
-    });
+    setBooking((prev) => ({
+      ...prev,
+      selectedPackage: prev.selectedPackage === pkg.id ? undefined : pkg.id,
+      vehicleId: prev.vehicleId || 'v1',
+    }));
     setError('');
   };
 
@@ -382,6 +368,13 @@ function App() {
     loadVehicles();
   }, []);
 
+  // Errors are never silent: bring the alert into view (item 11).
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
+
   // No pre-selected dates: the customer chooses pickup/return explicitly.
 
   useEffect(() => {
@@ -454,8 +447,7 @@ function App() {
     // Packages are priced for the Suzuki Swift (v1) only; owner-listed
     // vehicles always price at their own daily rate.
     if (booking.vehicleId && booking.vehicleId !== 'v1') return undefined;
-    const days = calculateTotalDays();
-    return PRICING_PACKAGES.find((pkg) => pkg.days === days && (pkg.id === booking.selectedPackage || !booking.selectedPackage));
+    return PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage && pkg.days === calculateTotalDays());
   };
 
   const calculateTotalCost = () => {
@@ -500,12 +492,14 @@ function App() {
         setError('Selected dates are not available — please choose different dates');
         return;
       }
+    }
+    if (step === 5) {
       if (!booking.pickupLocation || !booking.pickupLocation.trim()) {
         setError('Please tell us where you will pick up the car');
         return;
       }
     }
-    if (step === 5 && !termsAccepted) {
+    if (step === 6 && !termsAccepted) {
       setError('Please accept the Terms & Conditions to continue');
       return;
     }
@@ -570,12 +564,12 @@ function App() {
       }
     }
 
-    if (step < 5) {
+    if (step < 6) {
       setStep((step + 1) as BookingStep);
       return;
     }
 
-    // Step 5 → submit booking
+    // Step 6 (Review) → submit booking
     setLoading(true);
     try {
       // Final licence gate before any booking is created. Step 3 checks the
@@ -637,7 +631,6 @@ function App() {
         licensePhotoUrl,
         totalDays: calculateTotalDays(),
         totalCost: calculateTotalCost(),
-        selectedPackage: appliedPackage()?.id || booking.selectedPackage || '',
       };
 
       const response = await api.createBooking(bookingData);
@@ -763,9 +756,7 @@ function App() {
             />
           } />
           <Route path="/book" element={
-            <div className="booking-modal-overlay" role="dialog" aria-modal="true" aria-label="Book your rental" onClick={(e) => { if (e.target === e.currentTarget) navigate('/'); }} onKeyDown={(e) => { if (e.key === 'Escape') navigate('/'); }} tabIndex={-1}>
-            <div className="booking-page booking-modal-sheet">
-              <button type="button" className="booking-modal-close" aria-label="Close booking" onClick={() => navigate('/')}>✕</button>
+            <div className="booking-page">
               <Link to="/" className="booking-back-link">
                 <ArrowLeft size={16} aria-hidden="true" /> Back to Don's Rental
               </Link>
@@ -773,14 +764,14 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Review', 'Confirmed']}
-            currentStep={bookingRef ? 6 : step}
+            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Pick-up & Drop-off', 'Review', 'Confirmed']}
+            currentStep={bookingRef ? 7 : step}
           />
         </div>
 
         {/* Error Alert */}
         {error && (
-          <div style={{ marginBottom: 'var(--space-6)' }}>
+          <div ref={errorRef} style={{ marginBottom: 'var(--space-6)' }} role="alert">
             <Alert type="error" title="Error">
               <span id="error-message">{error}</span>
             </Alert>
@@ -836,24 +827,6 @@ function App() {
             ) : (
               <>
                 <p className="section-desc">Book as a guest — no sign-in required. Pay at pick-up, free cancellation to 24 hours before pickup, drivers 21+. Choose the car first, then your dates.</p>
-                {booking.pickupDate && booking.returnDate && calculateTotalDays() > 0 && (
-                  <div className="step-section" role="status" aria-label="Estimated cost for your selected dates">
-                    <h3 className="section-heading">Your estimated cost</h3>
-                    <p className="section-desc">
-                      {formatBarbadosDate(booking.pickupDate)} {booking.pickupTime} → {formatBarbadosDate(booking.returnDate)} {booking.returnTime}
-                      {' '}· {calculateTotalDays()} rental day{calculateTotalDays() === 1 ? '' : 's'} (24-hour periods)
-                    </p>
-                    <p className="text-3xl font-extrabold">Bds${calculateTotalCost() || calculateTotalDays() * 120}</p>
-                    <p className="section-desc">
-                      {appliedPackage()
-                        ? (calculateTotalDays() * 120 - appliedPackage()!.totalCost > 0
-                          ? `${appliedPackage()!.label} package applied — saves Bds$${calculateTotalDays() * 120 - appliedPackage()!.totalCost} vs Bds$120/day. `
-                          : `${appliedPackage()!.label} package applied. `)
-                        : `${calculateTotalDays()} × Bds$120/day. `}
-                      Estimate only — confirm exact times on the next step. Pay at pick-up.
-                    </p>
-                  </div>
-                )}
                 <div className="vehicle-list">
                   {vehicles.map((vehicle) => (
                     <VehicleCard
@@ -866,23 +839,22 @@ function App() {
                 </div>
                 {(!booking.vehicleId || booking.vehicleId === 'v1') && (
                   <>
-                    <h3 className="section-heading">Adjust your trip &amp; save</h3>
+                    <h3 className="section-heading">Quick Packages</h3>
                     <p className="section-desc">
-                      Optional value packages below your estimate. Tap one to change your return date to that
-                      duration — longer can cost less per day, shorter costs less overall. Your estimate above
-                      updates straight away.
+                      Optional Suzuki Swift packages. Tap a package to select that rental duration, then choose
+                      matching dates on the next step. Package prices apply only when your selected dates match
+                      the package duration. You can also skip packages and pay the standard daily rate.
                     </p>
                     <PricingPackages
                       packages={PRICING_PACKAGES}
                       selectedId={booking.selectedPackage}
                       onSelect={handlePackageSelect}
-                      currentDays={booking.pickupDate && booking.returnDate ? calculateTotalDays() : undefined}
-                      currentCost={booking.pickupDate && booking.returnDate ? (calculateTotalCost() || calculateTotalDays() * 120) : undefined}
                     />
                     {booking.selectedPackage && (
                       <p className="section-desc">
                         Selected: {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.label}.
-                        Your return date has been set to {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.days} rental day(s). Tap the package again to clear it.
+                        Choose {PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage)?.days} rental
+                        day(s) next, or tap the package again to clear it.
                       </p>
                     )}
                   </>
@@ -895,31 +867,19 @@ function App() {
         {/* Step 2: Dates & Pricing */}
         {step === 2 && !bookingRef && (
           <div ref={step2Ref} className="step-container">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Your dates, times &amp; pick-up</h2>
-            {widgetEntry ? (
-              <div className="step-section" role="status" aria-label="Your car, dates and estimated cost from the homepage">
-                <h3 className="section-heading">{selectedVehicle?.name || 'Your car'} — available for your dates</h3>
-                <p className="section-desc">{formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)} · {calculateTotalDays()} rental day{calculateTotalDays() === 1 ? '' : 's'} (24-hour periods)</p>
-                <p className="text-3xl font-extrabold">Estimated Bds${calculateTotalCost() || calculateTotalDays() * (selectedVehicle?.rate || 120)}</p>
-                <p className="section-desc">{appliedPackage() ? `${appliedPackage()!.label} package applied. ` : ''}Pay at pick-up. Just add your exact times and pick-up spot below — no need to choose the car or dates again.</p>
-                <button type="button" className="booking-back-link" onClick={() => { setWidgetEntry(false); setStep(1); }}>Change car or dates</button>
-              </div>
-            ) : (
-              <p className="section-desc">{booking.pickupDate && booking.returnDate
-                ? `Your dates: ${formatBarbadosDate(booking.pickupDate)} → ${formatBarbadosDate(booking.returnDate)}. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY, to change them. Nothing advances until you tap Next.`
-                : 'No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.'}</p>
-            )}
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Select Dates & Pricing</h2>
+            <p className="section-desc">No dates are pre-selected. Tap pickup then return on the calendar, or type dates as DD/MM/YYYY. Tap the same date twice for a one-day rental. Nothing advances until you tap Next.</p>
 
             <div className="step-section">
               <div className="step-form-grid">
                 <div className="step-form-fields">
                   <div className="form-row-2">
-                    {!widgetEntry && <Input
+                    <Input
                       label="Pick-up Date (DD/MM/YYYY) *"
                       placeholder="15/06/2027"
                       value={typedPickup}
                       onChange={(e) => { setTypedPickup(e.target.value); handleBookingChange('pickupDate', parseTypedDate(e.target.value) || undefined); }}
-                    />}
+                    />
                     
                     <Input
                       label="Pick-up Time *"
@@ -928,12 +888,12 @@ function App() {
                       onChange={(e) => handleBookingChange('pickupTime', e.target.value)}
                     />
                     
-                    {!widgetEntry && <Input
+                    <Input
                       label="Return Date (DD/MM/YYYY) *"
                       placeholder="16/06/2027"
                       value={typedReturn}
                       onChange={(e) => { setTypedReturn(e.target.value); handleBookingChange('returnDate', parseTypedDate(e.target.value) || undefined); }}
-                    />}
+                    />
                     
                     <Input
                       label="Return Time *"
@@ -942,24 +902,12 @@ function App() {
                       onChange={(e) => handleBookingChange('returnTime', e.target.value)}
                     />
                   </div>
-                  {!widgetEntry && (booking.pickupDate || booking.returnDate) && (
+                  {(booking.pickupDate || booking.returnDate) && (
                     <p className="section-desc">Selected: {formatBarbadosDate(booking.pickupDate)} → {formatBarbadosDate(booking.returnDate)}</p>
                   )}
-                  <Input
-                    label="Pick-up Location *"
-                    placeholder="e.g., Airport, Bridgetown, your hotel"
-                    value={booking.pickupLocation}
-                    onChange={(e) => handleBookingChange('pickupLocation', e.target.value)}
-                  />
-                  <Input
-                    label="Drop-off Location"
-                    placeholder="Leave blank if same as pick-up"
-                    value={booking.dropoffLocation}
-                    onChange={(e) => handleBookingChange('dropoffLocation', e.target.value)}
-                  />
                 </div>
                 
-                {!widgetEntry && <div className="step-calendar-section">
+                <div className="step-calendar-section">
                   <h3 className="section-heading-sm">
                     <Calendar size={18} /> Availability
                   </h3>
@@ -984,17 +932,11 @@ function App() {
                     }}
                     selectedPickup={booking.pickupDate}
                     selectedReturn={booking.returnDate}
+                    vehicleId={booking.vehicleId || 'v1'}
+                    vehicleName={selectedVehicle?.name}
                   />
-                </div>}
-              </div>
-
-              {widgetEntry && (!booking.vehicleId || booking.vehicleId === 'v1') && (
-                <div className="step-section" aria-label="Value packages">
-                  <h3 className="section-heading">Save more — adjust your trip</h3>
-                  <p className="section-desc">Optional value packages below your estimate: stay longer for less per day, or shorten to spend less overall. Tap one and your return date and estimate above update instantly.</p>
-                  <PricingPackages packages={PRICING_PACKAGES} selectedId={booking.selectedPackage} onSelect={handlePackageSelect} currentDays={calculateTotalDays()} currentCost={calculateTotalCost() || calculateTotalDays() * 120} />
                 </div>
-              )}
+              </div>
 
               {/* Live availability status */}
               {booking.pickupDate && booking.returnDate && (
@@ -1016,7 +958,33 @@ function App() {
                 </div>
               )}
               
-              {!widgetEntry && selectedVehicle && booking.pickupDate && booking.returnDate && (
+              {selectedVehicle && booking.pickupDate && booking.returnDate && (!booking.vehicleId || booking.vehicleId === 'v1') && (() => {
+                const days = calculateTotalDays();
+                const fit = PRICING_PACKAGES.find((pkg) => pkg.days === days);
+                const chosen = PRICING_PACKAGES.find((pkg) => pkg.id === booking.selectedPackage);
+                if (fit && chosen?.id !== fit.id) {
+                  return (
+                    <div className="package-fit-note" role="status">
+                      <span>Your {days} day(s) match the {fit.label} package — Bds${fit.totalCost} total.</span>
+                      <button type="button" className="package-fit-btn" onClick={() => handleBookingChange('selectedPackage', fit.id)}>
+                        Apply package
+                      </button>
+                    </div>
+                  );
+                }
+                if (chosen && chosen.days !== days) {
+                  return (
+                    <div className="package-fit-note" role="status">
+                      <span>The {chosen.label} package needs {chosen.days} day(s); your dates are {days} day(s), so the standard daily rate applies.</span>
+                      <button type="button" className="package-fit-btn" onClick={() => handleBookingChange('selectedPackage', undefined)}>
+                        Clear package
+                      </button>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+              {selectedVehicle && booking.pickupDate && booking.returnDate && (
                 <div className="step-section">
                   <PricingBreakdown
                     vehicleName={selectedVehicle.name}
@@ -1128,9 +1096,39 @@ function App() {
           </div>
         )}
 
-        {/* Step 5: Review & Confirm */}
+        {/* Step 5: Pick-up & Drop-off (last stage before Review) */}
         {step === 5 && !bookingRef && (
           <div ref={step5Ref} className="step-container step-container-narrow">
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Pick-up &amp; Drop-off</h2>
+            <p className="section-desc">
+              Last details before you review: where should we meet you with the car,
+              and where will you leave it? Drop-off can be the same place as pick-up.
+            </p>
+            <div className="step-form-fields" style={{ maxWidth: '600px' }}>
+              <Input
+                label="Pick-up Location *"
+                placeholder="e.g., Airport, Bridgetown, your hotel"
+                value={booking.pickupLocation}
+                onChange={(e) => handleBookingChange('pickupLocation', e.target.value)}
+              />
+              <Input
+                label="Drop-off Location"
+                placeholder="Leave blank if same as pick-up"
+                value={booking.dropoffLocation}
+                onChange={(e) => handleBookingChange('dropoffLocation', e.target.value)}
+              />
+              {selectedVehicle && booking.pickupDate && booking.returnDate && (
+                <p className="section-desc">
+                  {selectedVehicle.name} · {formatBarbadosDate(booking.pickupDate)} {booking.pickupTime} → {formatBarbadosDate(booking.returnDate)} {booking.returnTime} · {calculateTotalDays()} day(s) · Bds${calculateTotalCost()} total, pay at pick-up.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Step 6: Review & Confirm */}
+        {step === 6 && !bookingRef && (
+          <div ref={step6Ref} className="step-container step-container-narrow">
             <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Review & Confirm</h2>
             <BookingSummary
               booking={{
@@ -1216,7 +1214,7 @@ function App() {
             <Button
               variant="outline"
               onClick={handlePrevStep}
-              disabled={step === 1 || (widgetEntry && step === 2)}
+              disabled={step === 1}
             >
               <ArrowLeft size={16} /> Back
             </Button>
@@ -1225,13 +1223,13 @@ function App() {
               onClick={handleNextStep}
               isLoading={loading}
             >
-              {step === 5 ? <><Check size={16} /> {selectedVehicle?.requiresOwnerConfirmation ? 'Request Booking' : 'Confirm Booking'}</> : <>Next <ArrowRight size={16} /></>}
+              {step === 6 ? <><Check size={16} /> {selectedVehicle?.requiresOwnerConfirmation ? 'Request Booking' : 'Confirm Booking'}</> : <>Next <ArrowRight size={16} /></>}
             </Button>
           </div>
         )}
 
         {/* Booking submission loader */}
-        {!bookingRef && loading && step === 5 && (
+        {!bookingRef && loading && step === 6 && (
           <div style={{ marginTop: 'var(--space-6)' }}>
             <DrivingLoader message="Booking your rental..." />
           </div>
@@ -1248,7 +1246,6 @@ function App() {
             </Button>
           </div>
         )}
-            </div>
             </div>
           } />
           <Route path="/how-it-works" element={<LandingPage onBookNow={() => navigate('/book')} user={user} onRenderGoogleButton={handleRenderGoogleButton} />} />

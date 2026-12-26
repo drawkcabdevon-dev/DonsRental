@@ -92,7 +92,19 @@
       }
     }
     </script>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+      // Restore deep-link path bounced here by public/404.html (Pages SPA fallback).
+      (function (l) {
+        if (l.search[1] === 'p') {
+          var decoded = l.search.slice(1).split('&').map(function (s) {
+            return s.replace(/~and~/g, '&');
+          }).join('?');
+          window.history.replaceState(null, null,
+            l.pathname.slice(0, -1) + decoded + l.hash);
+        }
+      }(window.location));
+    </script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
   <body>
     <div id="root"></div>

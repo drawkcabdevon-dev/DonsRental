@@ -764,7 +764,7 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Pick-up & Drop-off', 'Review', 'Confirmed']}
+            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Locations', 'Review', 'Confirmed']}
             currentStep={bookingRef ? 7 : step}
           />
         </div>
@@ -1129,7 +1129,8 @@ function App() {
         {/* Step 6: Review & Confirm */}
         {step === 6 && !bookingRef && (
           <div ref={step6Ref} className="step-container step-container-narrow">
-            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Review & Confirm</h2>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="step-heading">Review Your Booking</h2>
+            <p className="section-desc">Check everything looks right, then confirm.</p>
             <BookingSummary
               booking={{
                 ...booking,
@@ -1210,7 +1211,13 @@ function App() {
 
         {/* Navigation Buttons */}
         {!bookingRef && (
-          <div className="nav-buttons">
+          <div className={`nav-buttons${step === 6 ? ' nav-buttons-confirm' : ''}`}>
+            {step === 6 && (
+              <div className="nav-total" aria-label={`Total Bds$${calculateTotalCost()}`}>
+                <span>Total</span>
+                <strong>Bds${calculateTotalCost()}</strong>
+              </div>
+            )}
             <Button
               variant="outline"
               onClick={handlePrevStep}

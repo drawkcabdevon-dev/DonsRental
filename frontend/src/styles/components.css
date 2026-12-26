@@ -4177,3 +4177,6 @@ input[type="file"]::file-selector-button {
 @media(max-width:480px){.checkpoint{padding:2px 0}.checkpoint-label{font-size:7.5px}}
 .home-sticky-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:center;gap:12px;background:#fff;border-top:3px solid #0a0a0a;padding:12px 76px 12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(10,10,10,.18)}
 @media(max-width:640px){.home-sticky-bar{padding-right:16px}}
+.chat-widget{bottom:calc(104px + env(safe-area-inset-bottom))!important}
+.home-sticky-bar .lyc-sticky-info,.home-sticky-bar .lyc-sticky-info strong{color:#0a0a0a}
+.home-sticky-bar{min-height:76px;box-sizing:border-box}

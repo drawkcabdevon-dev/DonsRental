@@ -1629,3 +1629,8 @@
 .lyc-phone-total{font-size:1.1rem}
 .lyc-phone-csv{background:#0a0a0a;color:#fff;border:2px solid #0a0a0a;padding:12px 18px;font-weight:900;opacity:1}
 @media(max-width:640px){.lyc-sticky-bar{padding-right:16px}.lyc-sticky-cta{padding:13px 14px}}
+.lyc-phone-screen,.lyc-phone-screen *,.lyc-review-group,.lyc-review-group *,.lyc-sticky-bar,.lyc-sticky-bar *{color:#0a0a0a}
+.lyc-phone-sub,.lyc-sticky-info span{color:#5a5548}
+.lyc-sticky-bar{min-height:76px;box-sizing:border-box}
+.lyc-sticky-info strong{display:block}
+.lyc-example-chip{right:26px}

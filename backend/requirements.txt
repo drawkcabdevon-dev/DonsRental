@@ -4,6 +4,6 @@ httpx>=0.28.0
 requests>=2.31.0
 pydantic>=2.0.0
 google-api-python-client>=2.131.0
-google-auth-httplib2>=0.2.0
+google-auth-httplib2>=0.4.4
 google-cloud-storage>=2.18.0
 python-dotenv>=1.0.0

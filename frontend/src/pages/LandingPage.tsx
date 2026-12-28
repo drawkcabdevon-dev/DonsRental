@@ -303,6 +303,20 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
   const [availChecking, setAvailChecking] = useState(false);
   const [availMessage, setAvailMessage] = useState('');
   const [availResults, setAvailResults] = useState<{ vehicle: Vehicle; available: boolean | null }[] | null>(null);
+  const [pastHero, setPastHero] = useState(false);
+  const [widgetInView, setWidgetInView] = useState(true);
+  useEffect(() => {
+    const onScroll = () => setPastHero(window.scrollY > window.innerHeight * 0.85);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const widget = document.querySelector('.hero-booking-search');
+    let io: IntersectionObserver | undefined;
+    if (widget && typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver((entries) => setWidgetInView(entries.some((e) => e.isIntersecting)));
+      io.observe(widget);
+    }
+    return () => { window.removeEventListener('scroll', onScroll); io?.disconnect(); };
+  }, []);
 
   // Homepage availability: check our own Swift first; if it is booked
   // for the chosen dates, suggest the other vehicles that are free.
@@ -738,6 +752,15 @@ export function LandingPage({ onBookNow, user, onRenderGoogleButton }: LandingPa
           </motion.div>
         )}
       </AnimatePresence>
+      {pastHero && !widgetInView && (
+        <div className="home-sticky-bar" role="region" aria-label="Book the Suzuki Swift">
+          <div className="lyc-sticky-info">
+            <span>Suzuki Swift</span>
+            <strong>Bds$120/day · pay at pick-up</strong>
+          </div>
+          <button type="button" className="lyc-sticky-cta" onClick={() => bookVehicle('v1')}>Check availability</button>
+        </div>
+      )}
     </div>
   );
 }

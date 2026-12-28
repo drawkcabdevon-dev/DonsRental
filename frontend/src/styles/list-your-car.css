@@ -1583,3 +1583,54 @@
   .lyc-signup-nav { flex-direction: column-reverse; }
   .lyc-signup-back, .lyc-signup-next { width: 100%; }
 }
+
+/* Sticky bars, chips, dashboard example (Devon 2026-12-26) */
+.lyc-page{padding-bottom:96px}
+.lyc-sticky-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:center;gap:12px;background:#fff;border-top:3px solid #0a0a0a;padding:12px 76px 12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(10,10,10,.18)}
+.lyc-sticky-info{display:flex;flex-direction:column;margin-right:auto;min-width:0}
+.lyc-sticky-info span{font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:#5a5548;font-weight:800}
+.lyc-sticky-info strong{font-size:1.15rem;line-height:1.2}
+.lyc-sticky-cta{background:var(--color-yellow,#ffcc00);color:#0a0a0a;border:3px solid #0a0a0a;box-shadow:4px 4px 0 #0a0a0a;padding:13px 20px;font-weight:900;text-transform:uppercase;text-decoration:none;cursor:pointer;min-height:52px;display:inline-flex;align-items:center;white-space:nowrap}
+.lyc-sticky-back{background:#fff;border:2px solid #0a0a0a;padding:12px 16px;font-weight:800;cursor:pointer;min-height:52px}
+.lyc-chip-label{font-weight:800;margin:20px 0 10px}
+.lyc-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.lyc-chip{background:#fff;border:2px solid #0a0a0a;padding:10px 16px;font-weight:700;cursor:pointer;min-height:44px}
+.lyc-chip-on{background:var(--color-yellow,#ffcc00)!important}
+.lyc-photo-cover,.lyc-photo-remove{background:#fff;border:2px solid #0a0a0a;padding:8px 12px;font-weight:800;cursor:pointer;min-height:44px;margin-left:8px}
+.lyc-review-thumb{width:100%;max-height:220px;object-fit:cover;border:3px solid #0a0a0a;margin-bottom:16px}
+.lyc-review-group{background:#fff;border:3px solid #0a0a0a;box-shadow:5px 5px 0 #0a0a0a;margin-bottom:16px}
+.lyc-review-group-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:3px solid #0a0a0a;background:#f7f5ee}
+.lyc-review-group-head h4{margin:0;text-transform:uppercase}
+.lyc-review-group-head button{background:#fff;border:2px solid #0a0a0a;box-shadow:3px 3px 0 #0a0a0a;padding:6px 14px;font-weight:800;cursor:pointer;min-height:44px}
+.lyc-review-row{display:flex;justify-content:space-between;gap:16px;padding:12px 16px;border-bottom:2px solid #0a0a0a}
+.lyc-review-row:last-child{border-bottom:none}
+.lyc-review-row strong{text-align:right;overflow-wrap:anywhere;min-width:0}
+.lyc-phone-row{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 4px 20px}
+.lyc-phone{flex:0 0 min(320px,85vw);scroll-snap-align:start;position:relative;margin:0}
+.lyc-phone-screen{background:#f7f5ee;border:3px solid #0a0a0a;border-radius:28px;box-shadow:6px 6px 0 #0a0a0a;padding:22px 18px;min-height:520px}
+.lyc-phone figcaption{font-weight:900;text-transform:uppercase;text-align:center;margin-top:14px}
+.lyc-example-chip{position:absolute;top:14px;right:14px;z-index:2;background:var(--color-yellow,#ffcc00);border:2px solid #0a0a0a;font-weight:900;font-size:.7rem;letter-spacing:.1em;padding:4px 10px;text-transform:uppercase}
+.lyc-phone-title{font-weight:900;text-transform:uppercase;font-size:1.1rem;margin:0 0 4px}
+.lyc-phone-sub{color:#5a5548;margin:4px 0 14px}
+.lyc-phone-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.lyc-phone-stats div{background:#fff;border:2px solid #0a0a0a;padding:12px}
+.lyc-phone-stats span{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:#5a5548;font-weight:800}
+.lyc-phone-stats strong{font-size:1.25rem}
+.lyc-phone-car{width:100%;height:150px;object-fit:cover;border:3px solid #0a0a0a}
+.lyc-phone-car-name{font-weight:900;font-size:1.15rem;margin:12px 0 0}
+.lyc-phone-toggle{display:flex;justify-content:space-between;align-items:center;font-weight:800;background:#fff;border:2px solid #0a0a0a;padding:12px}
+.lyc-toggle-on{width:44px;height:24px;border-radius:999px;background:#1a7f37;position:relative;flex:none}
+.lyc-toggle-on::after{content:'';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.lyc-example-actions{display:flex;gap:10px}
+.lyc-example-actions button{flex:1;padding:12px;font-weight:900;border:2px solid #0a0a0a;background:var(--color-yellow,#ffcc00);color:#0a0a0a;opacity:1}
+.lyc-example-actions button:last-child{background:#fff}
+.lyc-phone-table{width:100%;border-collapse:collapse;background:#fff;border:2px solid #0a0a0a}
+.lyc-phone-table th,.lyc-phone-table td{padding:12px;border-bottom:2px solid #0a0a0a;text-align:left}
+.lyc-phone-total{font-size:1.1rem}
+.lyc-phone-csv{background:#0a0a0a;color:#fff;border:2px solid #0a0a0a;padding:12px 18px;font-weight:900;opacity:1}
+@media(max-width:640px){.lyc-sticky-bar{padding-right:16px}.lyc-sticky-cta{padding:13px 14px}}
+.lyc-phone-screen,.lyc-phone-screen *,.lyc-review-group,.lyc-review-group *,.lyc-sticky-bar,.lyc-sticky-bar *{color:#0a0a0a}
+.lyc-phone-sub,.lyc-sticky-info span{color:#5a5548}
+.lyc-sticky-bar{min-height:76px;box-sizing:border-box}
+.lyc-sticky-info strong{display:block}
+.lyc-example-chip{right:26px}

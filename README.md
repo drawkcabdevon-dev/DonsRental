@@ -112,3 +112,11 @@ cp .env.example .env
 | `deploy-cloudrun.sh` | Deploy to Cloud Run |
 | `cloudbuild.yaml` | Cloud Build config (auto-deploys on push) |
 | `.env` | Secrets (DO NOT COMMIT) |
+
+## Current Status (December 2026)
+
+- **Live fleet:** one public vehicle, Suzuki Swift at Bds$120/day. Packages: 2 days Bds$240, 5 days Bds$460, 7 days Bds$650. No card payment online; pay at pickup (cash/card), card held for deposit.
+- **Marketplace:** owner-aggregator model in progress. Owners list cars, flat 15% platform fee / 85% owner payout, lead-based availability (owner confirms before a booking is final). Lead flow is live: magic-link owner login, 24-hour soft hold (2 hours urgent), email lead notifications.
+- **Booking flow direction:** homepage widget shows an estimate; entry-aware flow skips duplicate car/date steps; pick-up/drop-off details are collected last, just before confirming. No booking modals.
+- **Deployment:** Cloud Build trigger `dons-rental-deploy` deploys `main` only to Cloud Run `donsrental` (europe-west1) at https://rentals.onlineverywhere.com. There is no isolated preview backend, so backend changes are tested carefully before merging. Batch related changes into one PR/build.
+- **Open work:** booking-flow batch PR (pick-up/drop-off last, calendar filter, list-your-car copy) awaiting final copy review; WhatsApp automation on a separate Don's number planned, email notifications in the meantime.

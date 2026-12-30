@@ -133,11 +133,11 @@ function Reveal({
 }
 
 const MARQUEE_ITEMS = [
-  'More bookings online',
+  'No listing fee',
   'Flat 15% commission',
   'You keep 85% of every booking',
   'Approve every renter',
-  'Bookings & earnings tracked',
+  'Pause anytime',
   'Every rental tracked',
 ];
 
@@ -314,7 +314,7 @@ export function ListYourCar() {
     { title: 'About you', hint: 'So we can reach you about your car.', fields: ['ownerName', 'phone', 'email'] },
     { title: 'Photos & review', hint: 'Add photos, check everything, then submit.', fields: [] },
   ];
-  const RULE_CHIPS = ['Drivers 25+ only (your rule)', 'No smoking', 'Barbados only', '2-day minimum', 'No pets'];
+  const RULE_CHIPS = ['Drivers 25+ only', 'No smoking', 'Barbados only', '2-day minimum', 'No pets'];
   const CAR_CHIPS = ['5 seats', '7 seats', 'Automatic', 'Manual', 'Air conditioning', 'Christ Church', 'St. Michael', 'St. James', 'St. Philip'];
   const toggleChip = (list: string[], setList: (v: string[]) => void, chip: string) =>
     setList(list.includes(chip) ? list.filter((c) => c !== chip) : [...list, chip]);
@@ -434,22 +434,20 @@ export function ListYourCar() {
           <Reveal className="lyc-hero-copy">
             <img className="lyc-hero-logo" src="/dons-rental-logo.png" alt="Don's Rental" />
             <div className="lyc-hero-rule" aria-hidden="true" />
-            <p className="lyc-kicker-chip">For Barbados rental businesses · bookings managed online</p>
+            <p className="lyc-kicker-chip">Barbados owner marketplace · 85% to you</p>
             <h1>
-              More bookings. <span className="lyc-highlight">Every booking tracked.</span>
+              Your car could be earning <span className="lyc-highlight">while it sits.</span>
             </h1>
             <p className="lyc-lede">
-              Already running a rental business? Put your cars on one standard online system:
-              customers book on the website, requests come straight to you to accept, and every
-              rental, day and dollar is tracked in one place — so you can see exactly what each
-              car is earning. You set your daily rate; we take a flat 15% on each booking and
-              you keep 85%.
+              List your car on our rental site and we handle the marketing. Rental requests come
+              straight to you, you set your daily rate, and nothing is booked until you accept.
+              We take a flat 15% on each booking — you keep 85%.
             </p>
             <div className="lyc-hero-actions">
               <a className="lyc-cta" href="#list-your-car-form">
                 Tell us about your car <span aria-hidden="true">→</span>
               </a>
-              <p className="lyc-hero-note">Your cars · your rates · your rules</p>
+              <p className="lyc-hero-note">No listing fee · nothing up front</p>
             </div>
           </Reveal>
           <Reveal delay={120}>
@@ -466,7 +464,7 @@ export function ListYourCar() {
                 <span className="lyc-price-chip">Bds$120 / day</span>
               </figcaption>
             </figure>
-            <p className="lyc-hero-caption">How are you tracking your bookings?</p>
+            <p className="lyc-hero-caption">Your car, your price.</p>
           </Reveal>
         </div>
       </section>
@@ -491,8 +489,8 @@ export function ListYourCar() {
               </div>
             </div>
             <p className="lyc-earnings-note">
-              Flat 15% commission on bookings you accept — tracked against every rental, so
-              the split is always clear.
+              Flat 15% commission. No listing fee, and no commission on days your car does
+              not rent.
             </p>
           </Reveal>
         </div>
@@ -617,12 +615,12 @@ export function ListYourCar() {
               </div>
               <div className="lyc-calc-callouts">
                 <p>
-                  <strong>Tracked per booking</strong>
-                  <span>Every accepted rental shows gross, commission and your share.</span>
+                  <strong>No listing fee</strong>
+                  <span>Nothing up front to get your car listed.</span>
                 </p>
                 <p>
-                  <strong>Monthly breakdown</strong>
-                  <span>Bookings, days rented and earnings in one record for your books.</span>
+                  <strong>No idle commission</strong>
+                  <span>You pay nothing on days your car does not rent.</span>
                 </p>
               </div>
             </div>
@@ -714,7 +712,7 @@ export function ListYourCar() {
                   </div>
                   <div>
                     <dt>Availability</dt>
-                    <dd>Mark unavailable when you need it</dd>
+                    <dd>Pause anytime</dd>
                   </div>
                   <div>
                     <dt>Requests</dt>

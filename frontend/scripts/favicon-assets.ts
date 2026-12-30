@@ -1,0 +1,95 @@
+// Google Search does not list SVG as a supported favicon format and
+// requires a square raster icon (>48x48 recommended). Emit a square
+// 192x192 PNG of the black/yellow bolt logo (and an ICO wrapping it)
+// into dist at build time. The PNG is embedded as base64 because
+// binary files cannot be pushed through the current GitHub connector.
+import { writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const FAVICON_PNG_BASE64 =
+`iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAARVklEQVR42u2dfYxc5XXGn3Pemf3+8Bqz3pm1cXADikVoCiwVNEKK
+KsWISo3cBKEkShSh0BAJpcVtAwpUiVCrKElFXCWktSgtRaVREoWUUCnE9A8quZVRFexIFIigmK5pZtZr4/2Y9c7Ozr3v6R9zZz27
+zNozsx/euff5Sdba692d2Tvnec9zznvuO4L1QwA4ACEAq35yZGRkj6reAuAGADcCGAJwLYCB6OsEJMlUY2AWwBsApgAcB3DCe//S
+xMTE+KVibK1Bux4/Q6MnBQDIZrO3AjggIreZ2XUiMiAiMKs85+pHQpYFksjSRzODmc2KyKtmdhTAs7lc7ljNlzsAfq1CWKsAqmrE
+8PDwznQ6/TEAdwO4teaXQM0TlZrH5cpPVmYCW5EVVERQs3geA/BkuVx+bnJy8vTKGNxMAVQD2A8NDQ12dXUdFJEvqurOKOgtelLK
+YCfrIAoPwEkFeO9Pm9nhhYWFQ1NTUzNRnFkr2aCVwFxSXDab/aSIPCIi10aBH9ZYIkLWGw/ARMRFWeENM/taLpf7QavZoFkBpAAE
+u3fvzoZh+ISI3BF5+iB6cK70ZLMyQygiqSj+nnfO3fPOO+/kqjG63gJYsjyZTOZ2EXlSVTPee6745LJnBFV13vu8md2dz+ePNGOJ
+XDPBPzo6er+IPC0i/ZHd4apPLicCQM0sjDqNnxkYGJgpFArHGl2UXSMPAMBns9nHVfWhKPAbFQ8hm4FG2cCr6h19fX2jhULhuUZi
+1DWy8kfB/4fe+3L0PbQ8ZCtmAzGzQFVvrhGBtioAtyL4AwBpWh6yxUXg6ojArVYPrCaAFIAwk8nc75x7KFr507y+pF0skZmVVfXm
+3t7embm5uWNRTPt6iqknijCTyXxUVV9gi5O0KUutUu/9/nw+/2+os08gdYoJ7NmzZ7hcLv8SwHD0g+j5STvioxifTKfTvzU+Pj5Z
+8/kLAb9CEL5UKj0lIjujL2Twk7a1QgC8iOwslUpP1QgC9QTgAISjo6N3Ouf211gfQtoZZ2aBc27/6OjonZEFcistkACQvXv39i8s
+LBwXkaujgTau/iQWVkhExMze7urquvHkyZOFyNqb1qaKYrF4UFX3RptdDH4SGytkZqGq7i0Wiwdrrf3SqHImk7lCRF4HsB0cYSbx
+ozobdM7M9uXz+XerK391k+DjqroDvE2RxBNBZXBuB4CPR3HutCYd3GO8V5HEPQ1UYvyequ1XAH7Xrl1jqnpT9J/s/JC44szMVPWm
+Xbt2jVUFAO/9J0Skmg1IW61ovAZN4kVEvfefWKoBzOwjNT6JtIupFaCzw0ANNF0LIIp5J9lsdjeA/xaRgcgCUQRtJICeTsNcUSB8
+1RpOmtGewCyAD6qZ3RYFv2fwt5/9Kcwz+JtdN8zMRzF/m4rI9dXryWvTfii3K1taOyoZVK5XADfR/5Mk1gEAblJUdn4JSSLbFcA1
+0f4XMwBJUh0AANcoKqc0UwAkiRZoQFn8kiQXw8qVnyQ5E7CJRhINBUAoAEIoAEIoAEIoAEIoAEIoAEIoAEIoAEIoAEIoAEIoALLh
+LwxHFCmApCICzJeoAAogocFfKgt+e98inPJmDQogQTgHzMwpPjq2gIOfKmB2XiqntxIKIAkrf7kM9Pd4PPbwFN76dQrFBWEtQAEk
+p+gtzAse/dI0tu/2eP3tFDrSxrM/KYD4k3LAuVnBvQfO41MH5mHTQO6s4+q/Gdeel+Ay+34F5oqC664O8Bf3zcBKwPy84J1JZgBm
+gAT4/tADKWc4/OAUenoM4oGFomKqIHCOXSAKIOar//Sc4uv3zuCGsUUszgnQDZzMO5ybcUileP4/BRBz3//7Hy7i83edRzgDqDNA
+gMkph3LAF4cCiOtFV6BYAvaMhPjuA9OwAJDqexgq8OapFBZDHntOAcQVAxYDwd8+MIUrR0L4UkUUIgBC4NSkQ0pZAFMAMbU+784o
+Dt5VwG0fLiGcrewAA9ERfR44NcEWKAUQx6LXATPnBb87toA/v7eAcO7CG1yYAZIC5mfZAqUAYkh11GGw1+NvHpyGc5WWZ63PFwWK
+82yBUgBxvNDRqMNf3TeDq64OEBaXv72RNwBptkApgJj6/uqow10H5hHU+P6VrwZboBRAvHz/ilGHcB5wdQpcYwuUAoij71826tBr
+kDLqBjdboBRALFf/2lGH4DygbhWxAGyBUgDx8/21ow6pVYKfLVAKIF4XdbVRh4vZJbZAKYDYsMqow2qwBUoBxMr6rDbqcKlXgi1Q
+CqC9i96LjDpcNGGwBUoBtDuNjDpc7HvZAqUA2vtCXmLU4aICANgCpQDa2/c3NOqwiv1hC5QCaF/f3+Cow0UzAFugFEC7+v5GRx1W
+gy1QCqCtV/9GRx0u9SqwBXqZ7Csvwdp8fyOjDpeqAaDAyV87GAQpZxcyA5gNKICtmDZXG3VooYNT7QC98lYahWmFU8CboTMNqFjD
+xTShADaPFaMOYRNdn3piQgn4yI0l7N0V4OT/pTE5pXgrl0K5DMwVlVmAAtha1ufMlOLBz8xWRh1msKZVWgRAGfj0H8wDDkBQ+Xdh
+TjA97bD//h04N6tIszimAC570dviqEMjPigsRHsCkY3q7zeo9xyLoAC2BvVGHXy50sNfF3Hp8sLYAqAc8LpTAFul8BVgel7wDw9N
+V0Yd1mh9GhHcyj+bUt4YBUDq+P53Z5aPOqQ2qTtTrskEGx2cZgKntj62jgKIie9fh1GHtWSB7QMeAJDe4BEJ80AqDRQXBOcT9N5k
+ks1m2Vu4SACaAUEI/PzQWdzwm4vwre72tmhHCvNRG1SwMQqQSvBbCpidU9z54BUYn3DoTF/YjGMGSPDqf3ZG8Z37pyqjDlObZ32q
+AhyIMsCGEgIYBL761UG89r9p7Bj0CEJaoMT7/vUYdVhzFtjITpAAYQCkhoAfPtODf/xZD64YSE7w0wKtgipQWgSGhzxePHwGO4ZC
+2CJiVxx6D2g38Pqbaez/oysRBJXOVpI6QRw+rLvsNneqQ1v+igaYAmEo+ONHt6FwXtCRTl4blAKoY31aOtWhDVd/1w/85eF+/Ocr
+nRjss0RZHwqgXtG7UaMOW4wwBNwg8LMj3fj2D/uxPWG+nwKoVwyt4VSHtvP9ncCZvMOXHxtEZzrZJSAFUL0QazjVoa28vwBwwJe+
+tQ3vnHbo7qyIggJIuO9v9VSHdiIIKtbnr5/qx0+PdmNowBJrfZYyf9LboE6B8wuC948GePHxSXSmDRrG0PqEgPYDJ37ZgTv+ZAec
+XtjppgVKsO9f66kObWF7DLA0MH1Oce83h1AOBE4Z/IkXwLqd6rDFCT3geoCvfGcQr55Mo7/HEHoGf6IFsFVGHTY8+AMgtQ340bM9
++OcXenDFNs8bbZJeA3DUgYGf7AzAUQeSVAFw1IEkVgAcdSDvWRATU+wIsFAC+roN3/3yNKAGK1VswkbaAtGWDoxbm+/nqAMFsJov
+PvzAFK6+LgBmAPRtwoMuAtjElqMJIDWjDtztvcQClZQukBnQkTb8zvWLKAcbv9klAhRLgq9/cQYf3FeGX8CG32geBEBqO3Do8X48
+dHgQw0O0PswANQG5WBb86390Q2XjNa8OKJwX/NmnC0D1WMMNFIAPgdQAcOIXHfjm0xXfz80uCuA9Ihjq35yoUK0cn5Jy2PC3fKk3
+6tDRxd1eCqBeh2STgsKix9qMvnvogVQ/8JVvVEYdrhzibi8FsEXwVunMhOHyw2/dOrVfq6c6/OhfOOpAAWxBejoN2gN0KCrHn4dR
+elhYuzXyHnC9wOuvpvGnj21Db5cl+uaWlmwxj0XZuHojCIEPvb+M/j7Dvj1l7Nju8aG9i+hMG8Y+UEY6bS2LwAzwAiAluOO+Hfiv
+1zq420sBbLGLC2C+JAhDIPACiSzRb4wGOPb3k+jt9kCLN9+EIeC2AY8cGsC3vj+QqNPcaIHaBAPQ220QACIGp8BUQbDvfWX0bfOV
+c0a1xeDnqAMF0BZFsF9uW4IQ2DUcVg6lbfHncdRh/eBN8ZtdF3jBVcMh0OJcPk91oADa1xIZ0OEM11wVAC2cOcRTHSiA9rZDANIp
+YHgobHpAjqMOFED7258A2D4YYm8mBMqND8fxVAcKoP0FgEr3Zqjf0N3jYU2s3jzVgQKIRQZYLAt2DwfoGTBYgyPZPNWBAohPDWDA
+VSMhoI21QDnqQAHEqwZoogXKUx0ogFjRbAuUpzpQAPGyP2i8BcpRBwogfvanwRYoRx0ogPgJAI23QDnqQAHEMgM00gLlqAMFEN8a
+4BItUI46UADxrgEu0gLlqAMFEGsu1QLlqAMFEG/7g9VboBx1oADib39WaYFy1IECiL8AUL8FylEHCiAxGaBeC5SjDhRAcmqAFS1Q
+jjpQAMmqAaot0FTF8nDUgQJIDMtaoEFUFHDUgQJIjP0BkIpaoFYGOrYZRx0ogATZnwC4YjDEnp0hpAs4fpyjDhRAUgQQFbyDvYae
+QY/pdxX3foOjDhRAgjLAYlkwemWIvhHDg9/ehtfe5qgDBZAkAQSCsQ8s4uc/7cLTRzjqsNXg4bgbWQAb0NVhOHU6hR+/2I1ujjps
+vUWK7w+w8VmgWBKkU4aUo+9nBkgYZpW3STIw+CmABFshwiKYEAqAEAqAEAqAEAqAEAqAEAqAEAqAEAqAEAqAEAqAEAqAkI0VAEe1
+SFIxReXWVUKSiCiA2aoaeD1IUlb+6OOsAnhTKgfWUwAkMQKIYv5NBXCO14MklHMK4GVaIJJQC/Symtkr1YKA16XJq2i8z7ddi9/K
+62evqIgcNbNZEWFLtMng70jzpIc29f8axfxRzeVyOTP7VVQU8NSaJnKoc4Aqo7/N8CICM/tVLpfLKYBQRP6ddUBzqADzC4LFstR9
+02uytf1/FPOhAoCqPmNmHhyNaFoEDP72e9nMzKvqM9ViQAEgk8m8pKpjkRAcrxOJIaGIqPf+F/l8/hZEwa+R939ChOsZiTdRjD8R
+xbwqgDDKBD/x3p+N/s5agMTR+0sU4z+J4jystj41n8+fNbPvqS6JgpBY2R9VVTP7Xj6fPxs5H6sWvR6Adnd3H/LenxQRB7ZESXzw
+IuK89ye7u7sP1dj+ZcWuTk1NFQcGBnIA7oqyALtCJC7FrxORL5w6depErQBWFr0OQDgyMnLEObffzEKwI0RiEPxhGL4wMTFxezXG
+l1b9OoWCdnZ2fs7MTtcqhZB2tD6o9P1Pd3Z2fg517oDUOt8g4+PjE2b22ahl5MGuEGk/LPL+YmafHR8fn4gcj19peep9Y2pubu5/
++vr6Zpxzv2dmAa0QaTMCVU177w/m8/nvo/JmMO/pbrqLpA43Nzd3rK+vb1RVb45EwKKYtFPw/10+n394pe9vRABLFqlQKDxXI4Jy
+JALuGJOtanuWgj+Xy30Blzj5pBFb41aIoOqhKAKy1QpeU9VUTfC7KPjXJIClTNDf3z8jIndExTH3CchWodrnVwAHc7ncwzUr/0Ub
+OI2u4lKtoDOZzO0i8qSqZrz31TkiCoFczlXfee/zZnZ3Pp8/0mjwo4nAtejBUvl8/ohzbsx7/3yN6gKwVUo22euLiEYjDs8758ai
+4E+hidZ9Kz5+qaLOZrOfFJFHRORaM0O0c8yMQDZ0xY8WXpjZG2b2tVwu94OVsdlMMLeiPonqgldSqdQ/OedKAPapaj8ujFOHaxQa
+IVYTSyIiGk10nvbeP1osFj9/5syZl2sW3KanFtYamEuKGx4e3plOpz8G4G4At0YKhVWOTPA1wqmtKQhZGezLFlkRQTWWABwD8GS5
+XH5ucnLydKur/noKADWWZ+lJZLPZWwEcEJHbzOw6ERmo+SWWPhKyLJCiGxJrFs9ZEXnVzI4CeDaXyx1bsfiueUxnPVdhqVHj0pMa
+GRnZo6q3ALgBwI0AhgBcC2BgRVYgyV35BZVDmt8AMAXgOIAT3vuXJiYmxi8VY2vh/wH5rNdaWBXQMAAAAABJRU5ErkJggg==`.replace(/\s/g, '')
+
+export function faviconAssets() {
+  return {
+    name: 'favicon-assets',
+    apply: 'build' as const,
+    closeBundle() {
+      const png = Buffer.from(FAVICON_PNG_BASE64, 'base64')
+      const ico = Buffer.alloc(22 + png.length)
+      ico.writeUInt16LE(0, 0)
+      ico.writeUInt16LE(1, 2)
+      ico.writeUInt16LE(1, 4)
+      ico[6] = 192
+      ico[7] = 192
+      ico[8] = 0
+      ico[9] = 0
+      ico.writeUInt16LE(1, 10)
+      ico.writeUInt16LE(32, 12)
+      ico.writeUInt32LE(png.length, 14)
+      ico.writeUInt32LE(22, 18)
+      png.copy(ico, 22)
+      mkdirSync('dist', { recursive: true })
+      writeFileSync(join('dist', 'favicon.png'), png)
+      writeFileSync(join('dist', 'favicon.ico'), ico)
+    },
+  }
+}

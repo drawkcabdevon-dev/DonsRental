@@ -26,7 +26,7 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
       ['Return', [formatBookingDate(booking.returnDate), booking.returnTime].filter(Boolean).join(' at ')],
       ['Duration', booking.totalDays ? `${booking.totalDays} day${booking.totalDays === 1 ? '' : 's'}` : ''],
     ]},
-    { title: 'Locations', step: 5, rows: [
+    { title: 'Pick-up & Drop-off', step: 5, rows: [
       ['Pick-up location', booking.pickupLocation],
       ['Drop-off location', booking.dropoffLocation || booking.pickupLocation],
     ]},
@@ -43,7 +43,7 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
       ['Class', booking.licenseClass],
       ['Date of birth', formatBookingDate(booking.dateOfBirth)],
       ['Held since', formatBookingDate(booking.licenseIssueDate)],
-      ['Additional driver', booking.additionalDriverName ? `${booking.additionalDriverName} (${booking.additionalDriverLicenseNumber || 'licence to be checked'})` : ''],
+      ['Additional driver', booking.additionalDriverName || ''],
     ]},
   ];
 
@@ -106,8 +106,8 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
 
       <section className="summary-payment" aria-labelledby="payment-heading">
         <h3 id="payment-heading">Payment</h3>
-        <p><strong>Pay at pick-up</strong> — cash or card. No card taken online. Free cancellation up to 24 hours before pick-up. Driver age 21+.</p>
-        <p>A valid credit or debit card must be presented at pick-up for the security deposit; the deposit amount is confirmed with you before pick-up and released on satisfactory return.</p>
+        <p><strong>Pay at pick-up.</strong> No card taken online. Free cancellation up to 24 hours before pick-up. Driver age 21+.</p>
+        <p>Please bring a valid credit or debit card to pick-up for the security deposit. The deposit amount is confirmed with you before pick-up.</p>
       </section>
 
       <section className="summary-total" aria-label={`Total cost: ${booking.totalCost} Barbados dollars`}>
@@ -116,7 +116,11 @@ export function BookingSummary({ booking, vehicle, capturedPhotoPreview, onEdit 
           <strong>Bds${booking.totalCost}</strong>
         </div>
         {vehicle && booking.totalDays ? (
-          <p>{booking.totalDays} day{booking.totalDays === 1 ? '' : 's'} × Bds${vehicle.rate}/day</p>
+          <p>
+            {booking.totalCost === booking.totalDays * vehicle.rate
+              ? `${booking.totalDays} day${booking.totalDays === 1 ? '' : 's'} × Bds$${vehicle.rate}/day`
+              : `${booking.totalDays} rental day${booking.totalDays === 1 ? '' : 's'} at the package price (standard rate Bds$${vehicle.rate}/day)`}
+          </p>
         ) : null}
       </section>
     </div>

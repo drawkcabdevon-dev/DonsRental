@@ -764,7 +764,7 @@ function App() {
               {/* Driving Stepper */}
         <div style={{ marginBottom: 'var(--space-8)' }}>
           <DrivingStepper
-            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Locations', 'Review', 'Confirmed']}
+            steps={['Vehicle', 'Dates', 'Licence', 'Your Info', 'Pick-up & Drop-off', 'Review', 'Confirmed']}
             currentStep={bookingRef ? 7 : step}
           />
         </div>
